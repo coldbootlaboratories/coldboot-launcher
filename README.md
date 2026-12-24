@@ -13,7 +13,16 @@ A local-only, subscription-free Android home-screen launcher (`minSdk 29` / Andr
 - **Auto-Launch Single Match** — Typing in the app drawer immediately launches the app once search narrows to 1 match.
 - **Zero Cloud / Zero Subscription** — Everything persists locally via Jetpack DataStore.
 
-## Build & Install
+## Download Test APK (No PC Needed)
+
+Every push to `main` automatically builds and updates the rolling debug APK release:
+
+- **Direct APK download:** https://github.com/coldbootlaboratories/coldboot-launcher/releases/download/latest-debug/coldboot-launcher-debug.apk
+- **Release page:** https://github.com/coldbootlaboratories/coldboot-launcher/releases/tag/latest-debug
+
+Tap the `.apk` on your Android 10+ phone to install, then press Home and select **Coldboot**.
+
+## Build & Install (From Source)
 
 ```bash
 # Run unit tests and build debug APK
