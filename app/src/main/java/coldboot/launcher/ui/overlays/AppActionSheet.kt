@@ -1,0 +1,306 @@
+package coldboot.launcher.ui.overlays
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coldboot.launcher.model.AppEntry
+import coldboot.launcher.model.AppGroup
+
+@Composable
+fun AppActionSheet(
+    app: AppEntry,
+    groups: List<AppGroup>,
+    isSwipeLeft: Boolean,
+    isSwipeRight: Boolean,
+    onRename: (String?) -> Unit,
+    onTogglePin: () -> Unit,
+    onToggleMindful: () -> Unit,
+    onAssignGroup: (String?) -> Unit,
+    onSetSwipeLeft: () -> Unit,
+    onSetSwipeRight: () -> Unit,
+    onToggleHide: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var labelDraft by remember(app.componentKey) { mutableStateOf(app.displayLabel) }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.82f))
+            .clickable(onClick = onDismiss)
+            .navigationBarsPadding()
+            .padding(16.dp),
+        contentAlignment = Alignment.BottomCenter,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(Color(0xFF151518), RoundedCornerShape(18.dp))
+                .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(18.dp))
+                .clickable(enabled = false) {}
+                .padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = app.displayLabel,
+                        color = Color.White,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        text = app.packageName,
+                        color = Color.White.copy(alpha = 0.45f),
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 11.sp,
+                    )
+                }
+                Text(
+                    text = "✕",
+                    color = Color.White.copy(alpha = 0.65f),
+                    fontSize = 16.sp,
+                    modifier = Modifier
+                        .clickable(onClick = onDismiss)
+                        .padding(4.dp),
+                )
+            }
+
+            // Custom display label
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = "Custom Label",
+                    color = Color.White.copy(alpha = 0.6f),
+                    fontSize = 12.sp,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .border(1.dp, Color.White.copy(alpha = 0.2f), RoundedCornerShape(8.dp))
+                            .background(Color.Black, RoundedCornerShape(8.dp))
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                    ) {
+                        BasicTextField(
+                            value = labelDraft,
+                            onValueChange = { labelDraft = it },
+                            singleLine = true,
+                            cursorBrush = SolidColor(Color.White),
+                            textStyle = TextStyle(color = Color.White, fontSize = 14.sp),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .background(Color.White, RoundedCornerShape(8.dp))
+                            .clickable {
+                                val trimmed = labelDraft.trim()
+                                onRename(if (trimmed == app.defaultLabel || trimmed.isEmpty()) null else trimmed)
+                                onDismiss()
+                            }
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                    ) {
+                        Text(
+                            text = "Save",
+                            color = Color.Black,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
+            }
+
+            // Group assignment
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = "Assign to Group / Core",
+                    color = Color.White.copy(alpha = 0.6f),
+                    fontSize = 12.sp,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    GroupChip(
+                        label = "None",
+                        selected = app.groupId == null,
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            onAssignGroup(null)
+                            onDismiss()
+                        },
+                    )
+                    groups.forEach { group ->
+                        GroupChip(
+                            label = group.name,
+                            selected = app.groupId == group.id,
+                            modifier = Modifier.weight(1f),
+                            onClick = {
+                                onAssignGroup(group.id)
+                                onDismiss()
+                            },
+                        )
+                    }
+                }
+            }
+
+            // Primary toggles: Pin & Mindful Delay
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ActionPillButton(
+                    text = if (app.isPinned) "Unpin" else "Pin to Home",
+                    highlighted = app.isPinned,
+                    modifier = Modifier.weight(1f),
+                    onClick = {
+                        onTogglePin()
+                        onDismiss()
+                    },
+                )
+                ActionPillButton(
+                    text = if (app.isMindful) "◷ Mindful: ON" else "◷ Mindful Delay",
+                    highlighted = app.isMindful,
+                    modifier = Modifier.weight(1f),
+                    onClick = {
+                        onToggleMindful()
+                        onDismiss()
+                    },
+                )
+            }
+
+            // Swipe shortcuts & Hide
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ActionPillButton(
+                    text = if (isSwipeLeft) "Swipe ← ✓" else "Set Swipe ←",
+                    highlighted = isSwipeLeft,
+                    modifier = Modifier.weight(1f),
+                    onClick = {
+                        onSetSwipeLeft()
+                        onDismiss()
+                    },
+                )
+                ActionPillButton(
+                    text = if (isSwipeRight) "Swipe → ✓" else "Set Swipe →",
+                    highlighted = isSwipeRight,
+                    modifier = Modifier.weight(1f),
+                    onClick = {
+                        onSetSwipeRight()
+                        onDismiss()
+                    },
+                )
+            }
+
+            ActionPillButton(
+                text = if (app.isHidden) "Unhide App" else "Hide App",
+                highlighted = false,
+                modifier = Modifier.fillMaxWidth(),
+                onClick = {
+                    onToggleHide()
+                    onDismiss()
+                },
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+        }
+    }
+}
+
+@Composable
+private fun GroupChip(
+    label: String,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier = modifier
+            .border(
+                width = 1.dp,
+                color = if (selected) Color.White else Color.White.copy(alpha = 0.16f),
+                shape = RoundedCornerShape(8.dp),
+            )
+            .background(
+                color = if (selected) Color.White.copy(alpha = 0.16f) else Color.Black,
+                shape = RoundedCornerShape(8.dp),
+            )
+            .clickable(onClick = onClick)
+            .padding(vertical = 8.dp, horizontal = 4.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            color = if (selected) Color.White else Color.White.copy(alpha = 0.65f),
+            fontSize = 11.sp,
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
+private fun ActionPillButton(
+    text: String,
+    highlighted: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier = modifier
+            .border(
+                width = 1.dp,
+                color = if (highlighted) Color.White else Color.White.copy(alpha = 0.18f),
+                shape = RoundedCornerShape(10.dp),
+            )
+            .background(
+                color = if (highlighted) Color.White.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.06f),
+                shape = RoundedCornerShape(10.dp),
+            )
+            .clickable(onClick = onClick)
+            .padding(vertical = 10.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = text,
+            color = Color.White,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
+        )
+    }
+}

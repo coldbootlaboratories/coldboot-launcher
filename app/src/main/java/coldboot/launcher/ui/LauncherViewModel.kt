@@ -1,0 +1,178 @@
+package coldboot.launcher.ui
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import coldboot.launcher.data.InstalledAppsRepository
+import coldboot.launcher.data.LauncherPreferencesStore
+import coldboot.launcher.data.SystemTelemetryProvider
+import coldboot.launcher.model.AppEntry
+import coldboot.launcher.model.FontStyleId
+import coldboot.launcher.model.HomeState
+import coldboot.launcher.model.HomeStateBuilder
+import coldboot.launcher.model.ListAlignment
+import coldboot.launcher.model.PaletteId
+import coldboot.launcher.model.TextScaleOption
+import coldboot.launcher.model.ThemeId
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+class LauncherViewModel(application: Application) : AndroidViewModel(application) {
+    private val appsRepo = InstalledAppsRepository(application)
+    private val prefsStore = LauncherPreferencesStore(application)
+    private val telemetryProvider = SystemTelemetryProvider(application)
+
+    private val expandedGroupIds = MutableStateFlow<Set<String>>(emptySet())
+
+    val homeState: StateFlow<HomeState> = combine(
+        appsRepo.observeInstalledApps(),
+        prefsStore.prefsFlow,
+        telemetryProvider.observeTelemetry(),
+        expandedGroupIds,
+    ) { installedApps, prefs, telemetry, expanded ->
+        val hydratedApps = installedApps.map { app ->
+            app.copy(
+                customLabel = prefs.customLabels[app.componentKey],
+                isPinned = app.componentKey in prefs.pinnedKeys,
+                isHidden = app.componentKey in prefs.hiddenKeys,
+                isMindful = app.componentKey in prefs.mindfulKeys,
+                groupId = prefs.groupAssignments[app.componentKey],
+            )
+        }
+
+        val appByKey = hydratedApps.associateBy { it.componentKey }
+        val groups = HomeStateBuilder.buildGroups(hydratedApps, prefs.groupNames)
+        val pinned = hydratedApps
+            .filter { it.isPinned && !it.isHidden }
+            .sortedBy { it.displayLabel.lowercase() }
+        val hidden = hydratedApps
+            .filter { it.isHidden }
+            .sortedBy { it.displayLabel.lowercase() }
+
+        HomeState(
+            themeId = prefs.themeId,
+            tokens = prefs.tokens,
+            behavior = prefs.behavior,
+            formattedTime = telemetry.formatTime(prefs.tokens.use24hClock),
+            formattedDate = telemetry.formatDate(),
+            batteryPercent = telemetry.batteryPercent,
+            isCharging = telemetry.isCharging,
+            groups = groups,
+            expandedGroupIds = expanded,
+            pinnedApps = pinned,
+            allApps = hydratedApps,
+            hiddenApps = hidden,
+            swipeLeftApp = prefs.behavior.swipeLeftAppKey?.let { appByKey[it] },
+            swipeRightApp = prefs.behavior.swipeRightAppKey?.let { appByKey[it] },
+        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = HomeState(),
+    )
+
+    fun launchApp(app: AppEntry) {
+        appsRepo.launch(app)
+    }
+
+    fun triggerSwipeLeft() {
+        val customApp = homeState.value.swipeLeftApp
+        if (customApp != null) {
+            appsRepo.launch(customApp)
+        } else {
+            appsRepo.launchDefaultCamera()
+        }
+    }
+
+    fun triggerSwipeRight() {
+        val customApp = homeState.value.swipeRightApp
+        if (customApp != null) {
+            appsRepo.launch(customApp)
+        } else {
+            appsRepo.launchDefaultDialer()
+        }
+    }
+
+    fun toggleGroupExpanded(groupId: String) {
+        expandedGroupIds.update { current ->
+            if (groupId in current) current - groupId else current + groupId
+        }
+    }
+
+    fun setTheme(themeId: ThemeId) = viewModelScope.launch {
+        prefsStore.setTheme(themeId)
+    }
+
+    fun setPalette(paletteId: PaletteId) = viewModelScope.launch {
+        prefsStore.setPalette(paletteId)
+    }
+
+    fun setScanlineOpacity(opacity: Float) = viewModelScope.launch {
+        prefsStore.setScanlineOpacity(opacity)
+    }
+
+    fun setUse24hClock(use24h: Boolean) = viewModelScope.launch {
+        prefsStore.setUse24hClock(use24h)
+    }
+
+    fun setJpHeaders(enabled: Boolean) = viewModelScope.launch {
+        prefsStore.setJpHeaders(enabled)
+    }
+
+    fun setFontStyle(fontStyle: FontStyleId) = viewModelScope.launch {
+        prefsStore.setFontStyle(fontStyle)
+    }
+
+    fun setListAlignment(alignment: ListAlignment) = viewModelScope.launch {
+        prefsStore.setListAlignment(alignment)
+    }
+
+    fun setTextScale(scale: TextScaleOption) = viewModelScope.launch {
+        prefsStore.setTextScale(scale)
+    }
+
+    fun setMindfulDelaySeconds(seconds: Int) = viewModelScope.launch {
+        prefsStore.setMindfulDelaySeconds(seconds)
+    }
+
+    fun setAutoLaunchSingleMatch(enabled: Boolean) = viewModelScope.launch {
+        prefsStore.setAutoLaunchSingleMatch(enabled)
+    }
+
+    fun setSwipeLeftApp(componentKey: String?) = viewModelScope.launch {
+        prefsStore.setSwipeLeftApp(componentKey)
+    }
+
+    fun setSwipeRightApp(componentKey: String?) = viewModelScope.launch {
+        prefsStore.setSwipeRightApp(componentKey)
+    }
+
+    fun togglePinned(componentKey: String) = viewModelScope.launch {
+        prefsStore.togglePinned(componentKey)
+    }
+
+    fun toggleHidden(componentKey: String) = viewModelScope.launch {
+        prefsStore.toggleHidden(componentKey)
+    }
+
+    fun toggleMindful(componentKey: String) = viewModelScope.launch {
+        prefsStore.toggleMindful(componentKey)
+    }
+
+    fun setCustomLabel(componentKey: String, label: String?) = viewModelScope.launch {
+        prefsStore.setCustomLabel(componentKey, label)
+    }
+
+    fun assignAppToGroup(componentKey: String, groupId: String?) = viewModelScope.launch {
+        prefsStore.assignAppToGroup(componentKey, groupId)
+    }
+
+    fun renameGroup(groupId: String, name: String) = viewModelScope.launch {
+        prefsStore.renameGroup(groupId, name)
+    }
+}

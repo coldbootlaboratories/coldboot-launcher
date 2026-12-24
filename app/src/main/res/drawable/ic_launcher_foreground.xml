@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Minimalist open ring + tactical amber inner node -->
+    <path
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="3.5"
+        android:strokeLineCap="round"
+        android:pathData="M54,28 A26,26 0 1,1 32,40" />
+    <path
+        android:fillColor="#F59E0B"
+        android:pathData="M45,48 L63,48 L63,56 L58,61 L50,61 L45,56 Z" />
+</vector>
