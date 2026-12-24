@@ -58,7 +58,11 @@ private fun AgslCrtOverlay(
     scanlineAlpha: Float,
     modifier: Modifier,
 ) {
-    val shader = remember { RuntimeShader(CRT_AGSL_SOURCE) }
+    val shader = remember { runCatching { RuntimeShader(CRT_AGSL_SOURCE) }.getOrNull() }
+    if (shader == null) {
+        CanvasCrtFallback(scanlineAlpha = scanlineAlpha, modifier = modifier)
+        return
+    }
     val brush = remember(shader) { ShaderBrush(shader) }
 
     Canvas(modifier = modifier) {

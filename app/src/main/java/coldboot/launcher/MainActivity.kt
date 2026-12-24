@@ -27,17 +27,19 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun applySystemBars(isLightSurface: Boolean) {
-        if (isLightSurface) {
-            val paperBg = Color.rgb(0xF6, 0xF4, 0xEE)
-            enableEdgeToEdge(
-                statusBarStyle = SystemBarStyle.light(paperBg, paperBg),
-                navigationBarStyle = SystemBarStyle.light(paperBg, paperBg),
-            )
-        } else {
-            enableEdgeToEdge(
-                statusBarStyle = SystemBarStyle.dark(Color.BLACK),
-                navigationBarStyle = SystemBarStyle.dark(Color.BLACK),
-            )
+        runCatching {
+            if (isLightSurface) {
+                val paperBg = Color.rgb(0xF6, 0xF4, 0xEE)
+                enableEdgeToEdge(
+                    statusBarStyle = SystemBarStyle.light(paperBg, paperBg),
+                    navigationBarStyle = SystemBarStyle.light(paperBg, paperBg),
+                )
+            } else {
+                enableEdgeToEdge(
+                    statusBarStyle = SystemBarStyle.dark(Color.BLACK),
+                    navigationBarStyle = SystemBarStyle.dark(Color.BLACK),
+                )
+            }
         }
     }
 }

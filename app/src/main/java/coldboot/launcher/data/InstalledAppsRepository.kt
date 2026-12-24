@@ -3,6 +3,8 @@ package coldboot.launcher.data
 import android.content.Context
 import android.content.Intent
 import android.content.pm.LauncherApps
+import android.os.Handler
+import android.os.Looper
 import android.os.Process
 import android.os.UserHandle
 import android.os.UserManager
@@ -11,7 +13,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
-import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
@@ -25,47 +27,47 @@ class InstalledAppsRepository(
     private val userManager = context.getSystemService(Context.USER_SERVICE) as UserManager
 
     fun observeInstalledApps(): Flow<List<AppEntry>> = callbackFlow {
-        suspend fun emitLatest() {
-            trySend(queryLaunchableApps())
+        fun refreshAsync() {
+            launch(Dispatchers.IO) {
+                trySend(queryLaunchableAppsSync())
+            }
         }
 
         val callback = object : LauncherApps.Callback() {
-            override fun onPackageRemoved(packageName: String, user: UserHandle) {
-                trySend(queryLaunchableAppsSync())
-            }
+            override fun onPackageRemoved(packageName: String, user: UserHandle) = refreshAsync()
 
-            override fun onPackageAdded(packageName: String, user: UserHandle) {
-                trySend(queryLaunchableAppsSync())
-            }
+            override fun onPackageAdded(packageName: String, user: UserHandle) = refreshAsync()
 
-            override fun onPackageChanged(packageName: String, user: UserHandle) {
-                trySend(queryLaunchableAppsSync())
-            }
+            override fun onPackageChanged(packageName: String, user: UserHandle) = refreshAsync()
 
             override fun onPackagesAvailable(
                 packageNames: Array<out String>,
                 user: UserHandle,
                 replacing: Boolean,
-            ) {
-                trySend(queryLaunchableAppsSync())
-            }
+            ) = refreshAsync()
 
             override fun onPackagesUnavailable(
                 packageNames: Array<out String>,
                 user: UserHandle,
                 replacing: Boolean,
-            ) {
-                trySend(queryLaunchableAppsSync())
-            }
+            ) = refreshAsync()
         }
 
-        launcherApps.registerCallback(callback)
-        emitLatest()
+        // Explicitly bind callback to main Looper so registerCallback never crashes on a worker thread.
+        val mainHandler = Handler(Looper.getMainLooper())
+        val registered = runCatching {
+            launcherApps.registerCallback(callback, mainHandler)
+            true
+        }.getOrDefault(false)
+
+        trySend(queryLaunchableApps())
 
         awaitClose {
-            launcherApps.unregisterCallback(callback)
+            if (registered) {
+                runCatching { launcherApps.unregisterCallback(callback) }
+            }
         }
-    }.flowOn(Dispatchers.IO)
+    }
 
     private suspend fun queryLaunchableApps(): List<AppEntry> = withContext(Dispatchers.IO) {
         queryLaunchableAppsSync()
