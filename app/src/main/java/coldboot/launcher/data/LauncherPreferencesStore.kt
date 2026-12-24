@@ -77,6 +77,8 @@ class LauncherPreferencesStore(
         val SCRIPT_PAD_ENABLED = booleanPreferencesKey("script_pad_enabled")
         val SCRIPT_PAD_DRAW_ON_HOME = booleanPreferencesKey("script_pad_draw_on_home")
         val SCRIPT_PAD_SHOW_HINTS = booleanPreferencesKey("script_pad_show_hints")
+        val SCRIPT_PAD_AUDIO = booleanPreferencesKey("script_pad_audio")
+        val SCRIPT_PAD_QUIZ_MODE = booleanPreferencesKey("script_pad_quiz_mode")
         val KANA_BINDINGS = stringSetPreferencesKey("kana_bindings")
         val KANA_PRACTICE_COUNTS = stringSetPreferencesKey("kana_practice_counts")
 
@@ -136,6 +138,8 @@ class LauncherPreferencesStore(
                 enabled = prefs[Keys.SCRIPT_PAD_ENABLED] ?: true,
                 drawOnHome = prefs[Keys.SCRIPT_PAD_DRAW_ON_HOME] ?: false,
                 showHints = prefs[Keys.SCRIPT_PAD_SHOW_HINTS] ?: true,
+                audioEnabled = prefs[Keys.SCRIPT_PAD_AUDIO] ?: true,
+                quizMode = prefs[Keys.SCRIPT_PAD_QUIZ_MODE] ?: false,
             ),
             focusStats = DailyFocusStats(
                 dateIso = todayIso,
@@ -193,6 +197,8 @@ class LauncherPreferencesStore(
             prefs[Keys.SCRIPT_PAD_ENABLED] = restored.scriptPad.enabled
             prefs[Keys.SCRIPT_PAD_DRAW_ON_HOME] = restored.scriptPad.drawOnHome
             prefs[Keys.SCRIPT_PAD_SHOW_HINTS] = restored.scriptPad.showHints
+            prefs[Keys.SCRIPT_PAD_AUDIO] = restored.scriptPad.audioEnabled
+            prefs[Keys.SCRIPT_PAD_QUIZ_MODE] = restored.scriptPad.quizMode
             prefs[Keys.KANA_BINDINGS] = encodeMap(restored.kanaBindings)
         }
         return Result.success(Unit)
@@ -362,6 +368,14 @@ class LauncherPreferencesStore(
 
     suspend fun setScriptPadShowHints(enabled: Boolean) {
         context.coldbootDataStore.edit { it[Keys.SCRIPT_PAD_SHOW_HINTS] = enabled }
+    }
+
+    suspend fun setScriptPadAudioEnabled(enabled: Boolean) {
+        context.coldbootDataStore.edit { it[Keys.SCRIPT_PAD_AUDIO] = enabled }
+    }
+
+    suspend fun setScriptPadQuizMode(enabled: Boolean) {
+        context.coldbootDataStore.edit { it[Keys.SCRIPT_PAD_QUIZ_MODE] = enabled }
     }
 
     suspend fun setKanaBinding(kanaChar: String?, componentKey: String) {

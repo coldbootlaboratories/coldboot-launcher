@@ -26,6 +26,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private val appsRepo = InstalledAppsRepository(application)
     private val prefsStore = LauncherPreferencesStore(application)
     private val telemetryProvider = SystemTelemetryProvider(application)
+    private val pronouncer = coldboot.launcher.data.KanaPronouncer(application)
 
     private val expandedGroupIds = MutableStateFlow<Set<String>>(emptySet())
 
@@ -253,6 +254,20 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         prefsStore.setScriptPadShowHints(enabled)
     }
 
+    fun setScriptPadAudioEnabled(enabled: Boolean) = viewModelScope.launch {
+        prefsStore.setScriptPadAudioEnabled(enabled)
+    }
+
+    fun setScriptPadQuizMode(enabled: Boolean) = viewModelScope.launch {
+        prefsStore.setScriptPadQuizMode(enabled)
+    }
+
+    fun speakKana(text: String) {
+        if (homeState.value.scriptPad.audioEnabled) {
+            pronouncer.speakJapanese(text)
+        }
+    }
+
     fun setKanaBinding(kanaChar: String?, componentKey: String) = viewModelScope.launch {
         prefsStore.setKanaBinding(kanaChar, componentKey)
     }
@@ -270,5 +285,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         )
         prefsStore.replaceKanaBindings(updated)
         return (updated.size - existing.size).coerceAtLeast(0)
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        pronouncer.shutdown()
     }
 }

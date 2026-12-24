@@ -70,6 +70,8 @@ fun SettingsOverlay(
     onToggleScriptPadEnabled: (Boolean) -> Unit,
     onToggleScriptPadDrawOnHome: (Boolean) -> Unit,
     onToggleScriptPadShowHints: (Boolean) -> Unit,
+    onToggleScriptPadAudio: (Boolean) -> Unit,
+    onToggleScriptPadQuizMode: (Boolean) -> Unit,
     onAutoBindMnemonicKana: () -> Unit,
     onClearKanaBinding: (String) -> Unit,
     onUnhideApp: (String) -> Unit,
@@ -552,6 +554,46 @@ fun SettingsOverlay(
                         )
                     }
 
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Spoken Japanese Audio", color = Color.White, fontSize = 14.sp)
+                            Text(
+                                text = "Pronounce Hiragana & example words via offline TTS",
+                                color = Color.White.copy(alpha = 0.45f),
+                                fontSize = 11.sp,
+                            )
+                        }
+                        Switch(
+                            checked = state.scriptPad.audioEnabled,
+                            onCheckedChange = onToggleScriptPadAudio,
+                            colors = SwitchDefaults.colors(checkedThumbColor = palette.primary),
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Active Recall Quiz Mode", color = Color.White, fontSize = 14.sp)
+                            Text(
+                                text = "Hide practiced Kana shapes on hints so you recall from memory",
+                                color = Color.White.copy(alpha = 0.45f),
+                                fontSize = 11.sp,
+                            )
+                        }
+                        Switch(
+                            checked = state.scriptPad.quizMode,
+                            onCheckedChange = onToggleScriptPadQuizMode,
+                            colors = SwitchDefaults.colors(checkedThumbColor = palette.primary),
+                        )
+                    }
+
                     SelectableChip(
                         label = "Auto-Bind Mnemonic Hiragana",
                         selected = true,
@@ -575,6 +617,7 @@ fun SettingsOverlay(
                             state.kanaBindings.entries.sortedBy { it.key }.forEach { (kana, app) ->
                                 val glyph = coldboot.launcher.data.HiraganaCatalog.findByChar(kana)
                                 val count = state.kanaPracticeCounts[kana] ?: 0
+                                val mastery = coldboot.launcher.model.KanaMasteryLevel.fromCount(count)
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -584,8 +627,7 @@ fun SettingsOverlay(
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Text(
-                                        text = "$kana (${glyph?.romaji.orEmpty()}) → ${app.displayLabel}" +
-                                            if (count > 0) " · ${count}×" else "",
+                                        text = "$kana (${glyph?.romaji.orEmpty()}) → ${app.displayLabel} · ${mastery.label}",
                                         color = Color.White,
                                         fontSize = 13.sp,
                                     )

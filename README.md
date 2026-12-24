@@ -18,7 +18,10 @@ A local-only, subscription-free Android home-screen launcher (`minSdk 29` / Andr
   - Swipe left for Camera (or any custom app), swipe right for Phone (or any custom app).
   - Tap the clock, date, or battery readout to jump straight to Alarms, Calendar, or Battery Settings.
   - Long-press or tap `⋯` on any app to pin, rename, assign a group, toggle Mindful Delay, bind swipe shortcuts, open **App Info**, or **Uninstall**.
-- **Hiragana Script Pad (Built-In Language Learning)** — Complete 46-character offline Gojūon Hiragana drawing pad (accessible via `あ` or embedded directly on the lower Home canvas). Assign apps to Kana (or auto-bind phonetically like `か → Camera`, `め → Messages`); drawing a character flashes the **animated ideal stroke order + romaji** before opening the app and tracks your local practice count.
+- **Hiragana Script Pad (Built-In Language Learning)** — Complete 46-character offline Gojūon Hiragana drawing pad (accessible via `あ` or embedded directly on the lower Home canvas) inspired by top-rated Kana writing apps:
+  - Velocity-sensitive calligraphic brush + haptic feedback.
+  - Ghost Trace Guide (highlights the next stroke + start point), Active Recall Quiz Mode, and an interactive **50音 Gojūon Chart** color-coded by Mastery Tier (`New` → `Mastered ★`).
+  - On match, reveals your strokes overlaid against the **animated ideal stroke order**, an `S`/`A+`/`A`/`B`/`C` accuracy grade, a visual mnemonic, an example Japanese word, and offline Japanese TTS pronunciation (`🔊`).
 - **Offline Auto-Categorize** — One-tap **Auto-Organize** sorts installed apps into Productivity, Comms, and Media using a 4-layer local classifier (curated popular apps + Android system intent capabilities + `ApplicationInfo.category` + keyword fallback), preserving your manual edits by default.
 - **JSON Backup & Restore** — Export/import your entire launcher config via Android’s Storage Access Framework with zero storage permissions.
 - **Zero Cloud / Zero Subscription** — Everything persists locally via Jetpack DataStore.

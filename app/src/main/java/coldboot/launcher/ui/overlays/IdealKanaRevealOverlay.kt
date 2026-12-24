@@ -31,33 +31,49 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coldboot.launcher.model.AppEntry
 import coldboot.launcher.model.HomeState
+import coldboot.launcher.model.KanaMasteryLevel
 import coldboot.launcher.model.ScriptGlyph
+import coldboot.launcher.model.StrokeGrade
+import coldboot.launcher.model.StrokePoint
 import coldboot.launcher.model.ThemeId
 import coldboot.launcher.ui.theme.ThemePalettes
 import kotlinx.coroutines.delay
+import kotlin.math.max
+import kotlin.math.min
 
 /**
- * Displays the ideal animated stroke-order drawing, crisp native Hiragana character,
- * and romaji reading for ~1.1s before launching the bound app.
+ * Inspired by Skritter, Write It! Japanese, and Dr. Moku:
+ * - Overlays the user's normalized strokes softly under the animated ideal stroke-order guide
+ * - Shows a stroke accuracy grade (S / A+ / A / B / C), SRS Mastery Tier, visual mnemonic,
+ *   and Japanese example word with tap-to-hear offline TTS pronunciation.
  */
 @Composable
 fun IdealKanaRevealOverlay(
     glyph: ScriptGlyph,
     targetApp: AppEntry,
+    userStrokes: List<List<StrokePoint>>,
+    matchScore: Float?,
     practiceCount: Int,
     state: HomeState,
+    onSpeak: (String) -> Unit,
+    onTraceAgain: () -> Unit,
     onLaunchNow: () -> Unit,
     onCancel: () -> Unit,
 ) {
     val isTechTheme = state.themeId == ThemeId.TACTICAL_HUD || state.themeId == ThemeId.TERMINAL
     val isLight = state.themeId.isLightSurface
     val palette = ThemePalettes.resolve(state.tokens.paletteId)
+    val haptics = LocalHapticFeedback.current
 
     val bgColor = if (isLight) Color(0xFFF6F4EE).copy(alpha = 0.97f) else Color.Black.copy(alpha = 0.96f)
     val fgColor = if (isLight) Color(0xFF141413) else Color.White
@@ -74,20 +90,27 @@ fun IdealKanaRevealOverlay(
     }
     val corner = RoundedCornerShape(if (isTechTheme) 2.dp else 18.dp)
 
-    // Animate ideal stroke progression from 0f .. glyph.strokes.size.toFloat()
+    val grade = remember(matchScore) { matchScore?.let { StrokeGrade.fromScore(it) } }
+    val nextCount = practiceCount + 1
+    val mastery = remember(nextCount) { KanaMasteryLevel.fromCount(nextCount) }
+    val normalizedUserStrokes = remember(userStrokes) { normalizeToUnitBox(userStrokes) }
+
     val strokeProgress = remember(glyph.char) { Animatable(0f) }
 
     LaunchedEffect(glyph.char, targetApp.componentKey) {
+        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        onSpeak(glyph.char)
+
         val totalStrokes = glyph.strokes.size.coerceAtLeast(1)
         strokeProgress.snapTo(0f)
         strokeProgress.animateTo(
             targetValue = totalStrokes.toFloat(),
             animationSpec = tween(
-                durationMillis = (totalStrokes * 280).coerceIn(650, 1150),
+                durationMillis = (totalStrokes * 300).coerceIn(700, 1250),
                 easing = LinearEasing,
             ),
         )
-        delay(220L)
+        delay(550L)
         onLaunchNow()
     }
 
@@ -96,7 +119,7 @@ fun IdealKanaRevealOverlay(
             .fillMaxSize()
             .background(bgColor)
             .clickable(onClick = onLaunchNow)
-            .padding(28.dp),
+            .padding(22.dp),
         contentAlignment = Alignment.Center,
     ) {
         Column(
@@ -105,19 +128,38 @@ fun IdealKanaRevealOverlay(
                 .border(1.5.dp, accent.copy(alpha = if (isTechTheme) 0.85f else 0.25f), corner)
                 .background(if (isLight) Color(0xFFF6F4EE) else Color.Black, corner)
                 .clickable(enabled = false) {}
-                .padding(24.dp),
+                .padding(20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(
-                text = if (isTechTheme) "KANA_MATCH // IDEAL_STROKE" else "Hiragana Shortcut",
-                color = accent.copy(alpha = 0.78f),
-                fontFamily = FontFamily.Monospace,
-                fontSize = 11.sp,
-                letterSpacing = 1.5.sp,
-            )
+            // Top Status Row: Mastery Pill + Accuracy Grade
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "${mastery.label.uppercase()} · ${nextCount}×",
+                    color = secondaryAccent,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                if (grade != null) {
+                    Text(
+                        text = "${grade.letter} · ${grade.percent}%",
+                        color = accent,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        modifier = Modifier
+                            .border(1.dp, accent.copy(alpha = 0.55f), RoundedCornerShape(6.dp))
+                            .padding(horizontal = 8.dp, vertical = 2.dp),
+                    )
+                }
+            }
 
-            // Side-by-side: Ideal Animated Stroke Guide + Crisp Native Glyph & Romaji
+            // Side-by-side: Ideal Animated Stroke Guide (with user strokes underneath) + Native Glyph & Audio
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceEvenly,
@@ -129,7 +171,9 @@ fun IdealKanaRevealOverlay(
                     strokeColor = accent,
                     guideColor = fgColor.copy(alpha = 0.14f),
                     dotColor = secondaryAccent,
-                    modifier = Modifier.size(136.dp),
+                    userOverlayStrokes = normalizedUserStrokes,
+                    userOverlayColor = secondaryAccent.copy(alpha = 0.38f),
+                    modifier = Modifier.size(140.dp),
                 )
 
                 Column(
@@ -139,82 +183,129 @@ fun IdealKanaRevealOverlay(
                     Text(
                         text = glyph.char,
                         color = fgColor,
-                        fontSize = 64.sp,
+                        fontSize = 62.sp,
                         fontWeight = FontWeight.Light,
+                        modifier = Modifier.clickable { onSpeak(glyph.char) },
                     )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier
+                            .clickable { onSpeak(glyph.char) }
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                    ) {
+                        Text(
+                            text = glyph.romaji.uppercase(),
+                            color = accent,
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 22.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 2.sp,
+                        )
+                        Text(
+                            text = "🔊",
+                            fontSize = 14.sp,
+                        )
+                    }
                     Text(
-                        text = glyph.romaji.uppercase(),
-                        color = accent,
+                        text = grade?.caption ?: "${glyph.strokeCount} strokes",
+                        color = fgColor.copy(alpha = 0.55f),
                         fontFamily = FontFamily.Monospace,
-                        fontSize = 22.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 2.sp,
-                    )
-                    Text(
-                        text = "${glyph.strokeCount} ${if (glyph.strokeCount == 1) "stroke" else "strokes"}",
-                        color = fgColor.copy(alpha = 0.5f),
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 11.sp,
+                        fontSize = 10.sp,
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(2.dp))
-
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            // Visual Mnemonic + Example Vocab Card (Dr. Moku / Kanji Study style)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(fgColor.copy(alpha = 0.05f), RoundedCornerShape(10.dp))
+                    .clickable {
+                        val kanaWord = glyph.exampleWord.substringBefore(" ")
+                        onSpeak(kanaWord)
+                    }
+                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
                 Text(
-                    text = if (isTechTheme) {
-                        "LAUNCHING ${targetApp.displayLabel.uppercase()}"
-                    } else {
-                        "Opening ${targetApp.displayLabel}…"
-                    },
-                    color = fgColor,
+                    text = glyph.mnemonic,
+                    color = fgColor.copy(alpha = 0.85f),
                     fontFamily = fontFamily,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Medium,
+                    fontStyle = FontStyle.Italic,
+                    fontSize = 12.sp,
+                    textAlign = TextAlign.Center,
                 )
-                if (practiceCount > 0) {
-                    Text(
-                        text = "Practiced ${practiceCount + 1}×",
-                        color = secondaryAccent,
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 11.sp,
-                    )
-                }
+                Text(
+                    text = "🔊 ${glyph.exampleWord}",
+                    color = secondaryAccent,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 11.sp,
+                )
             }
 
+            Text(
+                text = if (isTechTheme) {
+                    "LAUNCHING ${targetApp.displayLabel.uppercase()}"
+                } else {
+                    "Opening ${targetApp.displayLabel}…"
+                },
+                color = fgColor,
+                fontFamily = fontFamily,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium,
+            )
+
+            // Action Row: Cancel · Trace Again · Open Now
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .border(1.dp, fgColor.copy(alpha = 0.25f), corner)
+                        .border(1.dp, fgColor.copy(alpha = 0.22f), corner)
                         .clickable(onClick = onCancel)
-                        .padding(vertical = 11.dp),
+                        .padding(vertical = 10.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
                         text = "Cancel",
                         color = fgColor.copy(alpha = 0.78f),
                         fontFamily = fontFamily,
-                        fontSize = 13.sp,
+                        fontSize = 12.sp,
                     )
                 }
                 Box(
                     modifier = Modifier
                         .weight(1f)
+                        .border(1.dp, accent.copy(alpha = 0.45f), corner)
+                        .clickable(onClick = onTraceAgain)
+                        .padding(vertical = 10.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "Trace",
+                        color = accent,
+                        fontFamily = fontFamily,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .weight(1.2f)
                         .background(accent, corner)
                         .clickable(onClick = onLaunchNow)
-                        .padding(vertical = 11.dp),
+                        .padding(vertical = 10.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
                         text = "Open Now",
                         color = if (isLight) Color(0xFFF6F4EE) else Color.Black,
                         fontFamily = fontFamily,
-                        fontSize = 13.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
                     )
                 }
@@ -224,8 +315,8 @@ fun IdealKanaRevealOverlay(
 }
 
 /**
- * Draws the canonical calligraphy stroke-order animation for a [ScriptGlyph].
- * [progress] ranges from 0f to glyph.strokes.size.toFloat().
+ * Draws the canonical calligraphy stroke-order animation for a [ScriptGlyph], optionally
+ * showing the user's normalized strokes softly underneath for instant self-correction.
  */
 @Composable
 fun IdealGlyphStrokeCanvas(
@@ -235,6 +326,8 @@ fun IdealGlyphStrokeCanvas(
     guideColor: Color,
     dotColor: Color,
     modifier: Modifier = Modifier,
+    userOverlayStrokes: List<List<StrokePoint>> = emptyList(),
+    userOverlayColor: Color = Color.Transparent,
 ) {
     Canvas(
         modifier = modifier
@@ -242,7 +335,6 @@ fun IdealGlyphStrokeCanvas(
             .padding(10.dp),
     ) {
         val dash = PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f)
-        // Calligraphy quadrant crosshairs
         drawLine(
             color = guideColor,
             start = Offset(size.width / 2f, 0f),
@@ -257,6 +349,23 @@ fun IdealGlyphStrokeCanvas(
             strokeWidth = 1.dp.toPx(),
             pathEffect = dash,
         )
+
+        // Optional user stroke overlay for direct visual comparison
+        if (userOverlayStrokes.isNotEmpty() && userOverlayColor.alpha > 0f) {
+            userOverlayStrokes.forEach { stroke ->
+                if (stroke.size < 2) return@forEach
+                val uPath = buildSmoothPath(stroke, size.width, size.height, 1f)
+                drawPath(
+                    path = uPath,
+                    color = userOverlayColor,
+                    style = Stroke(
+                        width = 6.dp.toPx(),
+                        cap = StrokeCap.Round,
+                        join = StrokeJoin.Round,
+                    ),
+                )
+            }
+        }
 
         // Ghost ideal strokes behind animation
         glyph.strokes.forEach { stroke ->
@@ -273,7 +382,7 @@ fun IdealGlyphStrokeCanvas(
             )
         }
 
-        // Animated active strokes in order
+        // Animated active ideal strokes in order
         glyph.strokes.forEachIndexed { idx, stroke ->
             if (stroke.size < 2) return@forEachIndexed
             val strokeFrac = (progress - idx).coerceIn(0f, 1f)
@@ -284,25 +393,52 @@ fun IdealGlyphStrokeCanvas(
                 path = path,
                 color = strokeColor,
                 style = Stroke(
-                    width = 5.dp.toPx(),
+                    width = 4.5.dp.toPx(),
                     cap = StrokeCap.Round,
                     join = StrokeJoin.Round,
                 ),
             )
 
-            // Start-of-stroke indicator dot
+            // Start-of-stroke indicator ring
             val start = stroke.first()
             drawCircle(
                 color = dotColor,
-                radius = 3.dp.toPx(),
+                radius = 3.2.dp.toPx(),
                 center = Offset(start.x * size.width, start.y * size.height),
             )
         }
     }
 }
 
+internal fun normalizeToUnitBox(strokes: List<List<StrokePoint>>): List<List<StrokePoint>> {
+    val allPts = strokes.flatten()
+    if (allPts.size < 2) return emptyList()
+    var minX = Float.MAX_VALUE
+    var maxX = -Float.MAX_VALUE
+    var minY = Float.MAX_VALUE
+    var maxY = -Float.MAX_VALUE
+    for (p in allPts) {
+        minX = min(minX, p.x)
+        maxX = max(maxX, p.x)
+        minY = min(minY, p.y)
+        maxY = max(maxY, p.y)
+    }
+    val span = max(max(maxX - minX, maxY - minY), 1f)
+    val padX = (span - (maxX - minX)) / 2f
+    val padY = (span - (maxY - minY)) / 2f
+    // Map into [0.14..0.86] to align visually with HiraganaCatalog templates
+    return strokes.map { stroke ->
+        stroke.map { p ->
+            StrokePoint(
+                x = 0.14f + ((p.x - minX + padX) / span) * 0.72f,
+                y = 0.14f + ((p.y - minY + padY) / span) * 0.72f,
+            )
+        }
+    }
+}
+
 private fun buildSmoothPath(
-    stroke: List<coldboot.launcher.model.StrokePoint>,
+    stroke: List<StrokePoint>,
     width: Float,
     height: Float,
     fraction: Float,

@@ -5,7 +5,9 @@ import coldboot.launcher.data.LauncherBackupCodec
 import coldboot.launcher.data.PersistedLauncherPrefs
 import coldboot.launcher.data.ScriptRecognizer
 import coldboot.launcher.model.AppEntry
+import coldboot.launcher.model.KanaMasteryLevel
 import coldboot.launcher.model.ScriptPadConfig
+import coldboot.launcher.model.StrokeGrade
 import coldboot.launcher.model.StrokePoint
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -14,11 +16,16 @@ import org.junit.Test
 class ScriptRecognizerTest {
 
     @Test
-    fun catalog_containsAll46UniqueGojuonHiraganaWithValidStrokes() {
+    fun catalog_containsAll46UniqueGojuonHiraganaWithMnemonicsAndVocab() {
         assertEquals(46, HiraganaCatalog.all.size)
         assertEquals(46, HiraganaCatalog.all.map { it.char }.toSet().size)
+        assertEquals(10, HiraganaCatalog.gojuonRows.size)
+        assertEquals(46, HiraganaCatalog.gojuonRows.flatMap { it.second }.filterNotNull().size)
+
         HiraganaCatalog.all.forEach { glyph ->
             assertTrue("Missing romaji for ${glyph.char}", glyph.romaji.isNotBlank())
+            assertTrue("Missing mnemonic for ${glyph.char}", glyph.mnemonic.isNotBlank())
+            assertTrue("Missing exampleWord for ${glyph.char}", glyph.exampleWord.isNotBlank())
             assertTrue("No strokes for ${glyph.char}", glyph.strokes.isNotEmpty())
             glyph.strokes.forEach { stroke ->
                 assertTrue("Stroke too short for ${glyph.char}", stroke.size >= 2)
@@ -27,11 +34,25 @@ class ScriptRecognizerTest {
     }
 
     @Test
+    fun masteryLevelsAndStrokeGrades_mapCleanly() {
+        assertEquals(KanaMasteryLevel.NEW, KanaMasteryLevel.fromCount(0))
+        assertEquals(KanaMasteryLevel.NOVICE, KanaMasteryLevel.fromCount(2))
+        assertEquals(KanaMasteryLevel.FAMILIAR, KanaMasteryLevel.fromCount(5))
+        assertEquals(KanaMasteryLevel.PROFICIENT, KanaMasteryLevel.fromCount(10))
+        assertEquals(KanaMasteryLevel.MASTERED, KanaMasteryLevel.fromCount(15))
+
+        assertEquals("S", StrokeGrade.fromScore(0.90f).letter)
+        assertEquals("A+", StrokeGrade.fromScore(0.75f).letter)
+        assertEquals("A", StrokeGrade.fromScore(0.62f).letter)
+        assertEquals("B", StrokeGrade.fromScore(0.50f).letter)
+        assertEquals("C", StrokeGrade.fromScore(0.30f).letter)
+    }
+
+    @Test
     fun recognizer_identifiesScaledAndNoisyDrawingsAccurately() {
         val testChars = listOf("あ", "い", "う", "か", "く", "し", "つ", "の", "へ", "め", "ゆ", "ん")
         for (ch in testChars) {
             val glyph = HiraganaCatalog.findByChar(ch)!!
-            // Simulate finger drawing in pixel coordinates (offset + scaled + slight jitter)
             val drawn = glyph.strokes.mapIndexed { sIdx, stroke ->
                 stroke.mapIndexed { pIdx, pt ->
                     val jitterX = if ((sIdx + pIdx) % 2 == 0) 6f else -5f
@@ -59,7 +80,6 @@ class ScriptRecognizerTest {
             AppEntry("y/.Yt", "y", ".Yt", "YouTube"),
         )
 
-        // User already manually bound Snapchat to あ
         val existing = mapOf("あ" to "s/.Snap")
         val updated = HiraganaCatalog.suggestMnemonicBindings(apps, existing)
 
@@ -73,7 +93,13 @@ class ScriptRecognizerTest {
     @Test
     fun backupCodec_roundTripsScriptPadConfigAndKanaBindings() {
         val original = PersistedLauncherPrefs(
-            scriptPad = ScriptPadConfig(enabled = true, drawOnHome = true, showHints = false),
+            scriptPad = ScriptPadConfig(
+                enabled = true,
+                drawOnHome = true,
+                showHints = false,
+                audioEnabled = false,
+                quizMode = true,
+            ),
             kanaBindings = mapOf("あ" to "com.snapchat.android/.Main", "か" to "com.android.camera2/.Main"),
         )
         val json = LauncherBackupCodec.encode(original)

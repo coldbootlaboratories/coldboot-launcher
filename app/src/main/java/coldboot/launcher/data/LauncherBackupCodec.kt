@@ -38,6 +38,8 @@ object LauncherBackupCodec {
         sb.appendLine("  \"scriptPadEnabled\": ${prefs.scriptPad.enabled},")
         sb.appendLine("  \"scriptPadDrawOnHome\": ${prefs.scriptPad.drawOnHome},")
         sb.appendLine("  \"scriptPadShowHints\": ${prefs.scriptPad.showHints},")
+        sb.appendLine("  \"scriptPadAudioEnabled\": ${prefs.scriptPad.audioEnabled},")
+        sb.appendLine("  \"scriptPadQuizMode\": ${prefs.scriptPad.quizMode},")
         sb.appendLine("  \"pinnedKeys\": ${encodeStringList(prefs.pinnedKeys.sorted())},")
         sb.appendLine("  \"hiddenKeys\": ${encodeStringList(prefs.hiddenKeys.sorted())},")
         sb.appendLine("  \"mindfulKeys\": ${encodeStringList(prefs.mindfulKeys.sorted())},")
@@ -74,6 +76,8 @@ object LauncherBackupCodec {
             enabled = (root["scriptPadEnabled"] as? Boolean) ?: true,
             drawOnHome = (root["scriptPadDrawOnHome"] as? Boolean) ?: false,
             showHints = (root["scriptPadShowHints"] as? Boolean) ?: true,
+            audioEnabled = (root["scriptPadAudioEnabled"] as? Boolean) ?: true,
+            quizMode = (root["scriptPadQuizMode"] as? Boolean) ?: false,
         )
 
         val storedGroupNames = asStringMap(root["groupNames"])

@@ -35,6 +35,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coldboot.launcher.model.AppEntry
 import coldboot.launcher.model.AppGroup
 import coldboot.launcher.model.ScriptGlyph
+import coldboot.launcher.model.StrokePoint
 import coldboot.launcher.model.ThemeId
 import coldboot.launcher.ui.overlays.AppActionSheet
 import coldboot.launcher.ui.overlays.AppDrawerOverlay
@@ -59,6 +60,13 @@ private enum class ActiveOverlay {
     SCRIPT_PAD,
 }
 
+private data class PendingKanaReveal(
+    val glyph: ScriptGlyph,
+    val app: AppEntry,
+    val userStrokes: List<List<StrokePoint>>,
+    val matchScore: Float?,
+)
+
 @Composable
 fun ColdbootRoot(
     viewModel: LauncherViewModel,
@@ -72,7 +80,8 @@ fun ColdbootRoot(
     var activeGroupId by remember { mutableStateOf<String?>(null) }
     var editingApp by remember { mutableStateOf<AppEntry?>(null) }
     var pendingMindfulApp by remember { mutableStateOf<AppEntry?>(null) }
-    var pendingKanaReveal by remember { mutableStateOf<Pair<ScriptGlyph, AppEntry>?>(null) }
+    var pendingKanaReveal by remember { mutableStateOf<PendingKanaReveal?>(null) }
+    var padTraceTarget by remember { mutableStateOf<ScriptGlyph?>(null) }
     var backupStatus by remember { mutableStateOf<String?>(null) }
     var autoOrganizeStatus by remember { mutableStateOf<String?>(null) }
     var scriptPadStatus by remember { mutableStateOf<String?>(null) }
@@ -159,9 +168,14 @@ fun ColdbootRoot(
         }
     }
 
-    fun triggerKanaMatch(glyph: ScriptGlyph, app: AppEntry) {
+    fun triggerKanaMatch(
+        glyph: ScriptGlyph,
+        app: AppEntry,
+        userStrokes: List<List<StrokePoint>>,
+        score: Float?,
+    ) {
         viewModel.recordKanaPractice(glyph.char)
-        pendingKanaReveal = glyph to app
+        pendingKanaReveal = PendingKanaReveal(glyph, app, userStrokes, score)
     }
 
     // Home screen should never finish on Back press; instead close any open overlay.
@@ -176,6 +190,7 @@ fun ColdbootRoot(
             activeOverlay != ActiveOverlay.NONE -> {
                 activeOverlay = ActiveOverlay.NONE
                 activeGroupId = null
+                padTraceTarget = null
             }
         }
     }
@@ -260,8 +275,13 @@ fun ColdbootRoot(
             if (state.scriptPad.enabled && state.scriptPad.drawOnHome) {
                 HomeEmbeddedScriptPad(
                     state = state,
-                    onMatchBoundApp = { glyph, app -> triggerKanaMatch(glyph, app) },
-                    onOpenFullPad = { activeOverlay = ActiveOverlay.SCRIPT_PAD },
+                    onMatchBoundApp = { glyph, app, strokes, score ->
+                        triggerKanaMatch(glyph, app, strokes, score)
+                    },
+                    onOpenFullPad = {
+                        padTraceTarget = null
+                        activeOverlay = ActiveOverlay.SCRIPT_PAD
+                    },
                 )
             }
 
@@ -291,10 +311,13 @@ fun ColdbootRoot(
                 if (state.scriptPad.enabled) {
                     Text(
                         text = "あ",
-                        color = navFg.copy(alpha = 0.78f),
+                        color = navFg.copy(alpha = 0.8f),
                         fontSize = 16.sp,
                         modifier = Modifier
-                            .clickable { activeOverlay = ActiveOverlay.SCRIPT_PAD }
+                            .clickable {
+                                padTraceTarget = null
+                                activeOverlay = ActiveOverlay.SCRIPT_PAD
+                            }
                             .padding(horizontal = 14.dp, vertical = 2.dp),
                     )
                 }
@@ -329,11 +352,21 @@ fun ColdbootRoot(
             ActiveOverlay.SCRIPT_PAD -> {
                 ScriptPadOverlay(
                     state = state,
-                    onMatchBoundApp = { glyph, app -> triggerKanaMatch(glyph, app) },
+                    initialTraceGlyph = padTraceTarget,
+                    onMatchBoundApp = { glyph, app, strokes, score ->
+                        triggerKanaMatch(glyph, app, strokes, score)
+                    },
+                    onSpeak = { viewModel.speakKana(it) },
+                    onRecordPractice = { viewModel.recordKanaPractice(it) },
                     onAutoBindMnemonic = { runAutoBindKana() },
                     onToggleShowHints = { viewModel.setScriptPadShowHints(it) },
                     onToggleDrawOnHome = { viewModel.setScriptPadDrawOnHome(it) },
-                    onDismiss = { activeOverlay = ActiveOverlay.NONE },
+                    onToggleAudio = { viewModel.setScriptPadAudioEnabled(it) },
+                    onToggleQuizMode = { viewModel.setScriptPadQuizMode(it) },
+                    onDismiss = {
+                        padTraceTarget = null
+                        activeOverlay = ActiveOverlay.NONE
+                    },
                 )
             }
             ActiveOverlay.GROUP_MODAL -> {
@@ -376,6 +409,8 @@ fun ColdbootRoot(
                     onToggleScriptPadEnabled = { viewModel.setScriptPadEnabled(it) },
                     onToggleScriptPadDrawOnHome = { viewModel.setScriptPadDrawOnHome(it) },
                     onToggleScriptPadShowHints = { viewModel.setScriptPadShowHints(it) },
+                    onToggleScriptPadAudio = { viewModel.setScriptPadAudioEnabled(it) },
+                    onToggleScriptPadQuizMode = { viewModel.setScriptPadQuizMode(it) },
                     onAutoBindMnemonicKana = { runAutoBindKana() },
                     onClearKanaBinding = { componentKey -> viewModel.setKanaBinding(null, componentKey) },
                     onUnhideApp = { viewModel.toggleHidden(it) },
@@ -418,19 +453,27 @@ fun ColdbootRoot(
             )
         }
 
-        // Ideal Kana Stroke Reveal Overlay (runs before launch)
-        val revealPair = pendingKanaReveal
-        if (revealPair != null) {
-            val (glyph, targetApp) = revealPair
+        // Ideal Kana Stroke Reveal Overlay (with user-vs-ideal overlay, grade, mnemonic, audio)
+        val reveal = pendingKanaReveal
+        if (reveal != null) {
             IdealKanaRevealOverlay(
-                glyph = glyph,
-                targetApp = targetApp,
-                practiceCount = (state.kanaPracticeCounts[glyph.char] ?: 1) - 1,
+                glyph = reveal.glyph,
+                targetApp = reveal.app,
+                userStrokes = reveal.userStrokes,
+                matchScore = reveal.matchScore,
+                practiceCount = (state.kanaPracticeCounts[reveal.glyph.char] ?: 1) - 1,
                 state = state,
+                onSpeak = { viewModel.speakKana(it) },
+                onTraceAgain = {
+                    pendingKanaReveal = null
+                    padTraceTarget = reveal.glyph
+                    activeOverlay = ActiveOverlay.SCRIPT_PAD
+                },
                 onLaunchNow = {
                     pendingKanaReveal = null
+                    padTraceTarget = null
                     activeOverlay = ActiveOverlay.NONE
-                    requestLaunch(targetApp)
+                    requestLaunch(reveal.app)
                 },
                 onCancel = {
                     pendingKanaReveal = null
