@@ -33,11 +33,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coldboot.launcher.model.AppEntry
+import coldboot.launcher.model.AppGroup
+import coldboot.launcher.model.ScriptGlyph
 import coldboot.launcher.model.ThemeId
 import coldboot.launcher.ui.overlays.AppActionSheet
 import coldboot.launcher.ui.overlays.AppDrawerOverlay
 import coldboot.launcher.ui.overlays.GroupModalOverlay
+import coldboot.launcher.ui.overlays.HomeEmbeddedScriptPad
+import coldboot.launcher.ui.overlays.IdealKanaRevealOverlay
 import coldboot.launcher.ui.overlays.MindfulPauseOverlay
+import coldboot.launcher.ui.overlays.ScriptPadOverlay
 import coldboot.launcher.ui.overlays.SettingsOverlay
 import coldboot.launcher.ui.theme.ThemeActions
 import coldboot.launcher.ui.theme.ThemeRegistry
@@ -51,6 +56,7 @@ private enum class ActiveOverlay {
     DRAWER,
     SETTINGS,
     GROUP_MODAL,
+    SCRIPT_PAD,
 }
 
 @Composable
@@ -66,8 +72,10 @@ fun ColdbootRoot(
     var activeGroupId by remember { mutableStateOf<String?>(null) }
     var editingApp by remember { mutableStateOf<AppEntry?>(null) }
     var pendingMindfulApp by remember { mutableStateOf<AppEntry?>(null) }
+    var pendingKanaReveal by remember { mutableStateOf<Pair<ScriptGlyph, AppEntry>?>(null) }
     var backupStatus by remember { mutableStateOf<String?>(null) }
     var autoOrganizeStatus by remember { mutableStateOf<String?>(null) }
+    var scriptPadStatus by remember { mutableStateOf<String?>(null) }
 
     fun runAutoOrganize(overwriteExisting: Boolean) {
         coroutineScope.launch {
@@ -75,10 +83,21 @@ fun ColdbootRoot(
             autoOrganizeStatus = if (result.newlyAssignedCount == 0 && !overwriteExisting) {
                 "All recognizable apps are already sorted."
             } else {
-                val g1 = result.countsByGroup[coldboot.launcher.model.AppGroup.GROUP_1_ID] ?: 0
-                val g2 = result.countsByGroup[coldboot.launcher.model.AppGroup.GROUP_2_ID] ?: 0
-                val g3 = result.countsByGroup[coldboot.launcher.model.AppGroup.GROUP_3_ID] ?: 0
+                val g1 = result.countsByGroup[AppGroup.GROUP_1_ID] ?: 0
+                val g2 = result.countsByGroup[AppGroup.GROUP_2_ID] ?: 0
+                val g3 = result.countsByGroup[AppGroup.GROUP_3_ID] ?: 0
                 "Sorted ${result.newlyAssignedCount} apps ($g1 / $g2 / $g3 across 3 groups)."
+            }
+        }
+    }
+
+    fun runAutoBindKana() {
+        coroutineScope.launch {
+            val added = viewModel.autoBindMnemonicKana()
+            scriptPadStatus = if (added > 0) {
+                "Bound $added apps to matching Hiragana."
+            } else {
+                "No additional phonetic matches available."
             }
         }
     }
@@ -140,9 +159,15 @@ fun ColdbootRoot(
         }
     }
 
+    fun triggerKanaMatch(glyph: ScriptGlyph, app: AppEntry) {
+        viewModel.recordKanaPractice(glyph.char)
+        pendingKanaReveal = glyph to app
+    }
+
     // Home screen should never finish on Back press; instead close any open overlay.
     BackHandler(enabled = true) {
         when {
+            pendingKanaReveal != null -> pendingKanaReveal = null
             pendingMindfulApp != null -> {
                 pendingMindfulApp = null
                 viewModel.recordDistractionSaved()
@@ -167,6 +192,7 @@ fun ColdbootRoot(
             onOpenSettings = {
                 backupStatus = null
                 autoOrganizeStatus = null
+                scriptPadStatus = null
                 activeOverlay = ActiveOverlay.SETTINGS
             },
             onOpenClock = { viewModel.openClock() },
@@ -185,7 +211,7 @@ fun ColdbootRoot(
             .fillMaxSize()
             .background(rootBg),
     ) {
-        // Primary Home Surface + Gesture Layer + Bottom Quick Bar
+        // Primary Home Surface + Optional Embedded Drawing Pad + Bottom Quick Bar
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -204,7 +230,9 @@ fun ColdbootRoot(
                             totalDy += dragAmount.y
                         },
                         onDragEnd = {
-                            if (activeOverlay != ActiveOverlay.NONE || pendingMindfulApp != null) return@detectDragGestures
+                            if (activeOverlay != ActiveOverlay.NONE || pendingMindfulApp != null || pendingKanaReveal != null) {
+                                return@detectDragGestures
+                            }
                             val threshold = 110f
                             if (abs(totalDy) > abs(totalDx)) {
                                 if (totalDy < -threshold) {
@@ -228,7 +256,16 @@ fun ColdbootRoot(
                 renderer.RenderHome(state = state, actions = actions)
             }
 
-            // Minimal non-intrusive bottom bar for Apps & Config
+            // Optional direct-draw Hiragana pad on the lower Home canvas
+            if (state.scriptPad.enabled && state.scriptPad.drawOnHome) {
+                HomeEmbeddedScriptPad(
+                    state = state,
+                    onMatchBoundApp = { glyph, app -> triggerKanaMatch(glyph, app) },
+                    onOpenFullPad = { activeOverlay = ActiveOverlay.SCRIPT_PAD },
+                )
+            }
+
+            // Minimal non-intrusive bottom bar for Apps, Script Pad (あ), and Config
             val navFont = when (state.themeId) {
                 ThemeId.TACTICAL_HUD, ThemeId.TERMINAL -> FontFamily.Monospace
                 ThemeId.PAPER -> FontFamily.Serif
@@ -251,6 +288,16 @@ fun ColdbootRoot(
                         .clickable { activeOverlay = ActiveOverlay.DRAWER }
                         .padding(horizontal = 8.dp, vertical = 4.dp),
                 )
+                if (state.scriptPad.enabled) {
+                    Text(
+                        text = "あ",
+                        color = navFg.copy(alpha = 0.78f),
+                        fontSize = 16.sp,
+                        modifier = Modifier
+                            .clickable { activeOverlay = ActiveOverlay.SCRIPT_PAD }
+                            .padding(horizontal = 14.dp, vertical = 2.dp),
+                    )
+                }
                 Text(
                     text = "Config",
                     color = navFg.copy(alpha = 0.65f),
@@ -260,6 +307,7 @@ fun ColdbootRoot(
                         .clickable {
                             backupStatus = null
                             autoOrganizeStatus = null
+                            scriptPadStatus = null
                             activeOverlay = ActiveOverlay.SETTINGS
                         }
                         .padding(horizontal = 8.dp, vertical = 4.dp),
@@ -275,6 +323,16 @@ fun ColdbootRoot(
                     state = state,
                     onLaunchApp = { requestLaunch(it) },
                     onEditApp = { editingApp = it },
+                    onDismiss = { activeOverlay = ActiveOverlay.NONE },
+                )
+            }
+            ActiveOverlay.SCRIPT_PAD -> {
+                ScriptPadOverlay(
+                    state = state,
+                    onMatchBoundApp = { glyph, app -> triggerKanaMatch(glyph, app) },
+                    onAutoBindMnemonic = { runAutoBindKana() },
+                    onToggleShowHints = { viewModel.setScriptPadShowHints(it) },
+                    onToggleDrawOnHome = { viewModel.setScriptPadDrawOnHome(it) },
                     onDismiss = { activeOverlay = ActiveOverlay.NONE },
                 )
             }
@@ -298,6 +356,7 @@ fun ColdbootRoot(
                     state = state,
                     backupStatusMessage = backupStatus,
                     autoOrganizeStatusMessage = autoOrganizeStatus,
+                    scriptPadStatusMessage = scriptPadStatus,
                     onSelectTheme = { viewModel.setTheme(it) },
                     onSelectPalette = { viewModel.setPalette(it) },
                     onSelectFontStyle = { viewModel.setFontStyle(it) },
@@ -314,6 +373,11 @@ fun ColdbootRoot(
                     onRenameGroup = { id, name -> viewModel.renameGroup(id, name) },
                     onAutoOrganizeNew = { runAutoOrganize(overwriteExisting = false) },
                     onAutoOrganizeResetAll = { runAutoOrganize(overwriteExisting = true) },
+                    onToggleScriptPadEnabled = { viewModel.setScriptPadEnabled(it) },
+                    onToggleScriptPadDrawOnHome = { viewModel.setScriptPadDrawOnHome(it) },
+                    onToggleScriptPadShowHints = { viewModel.setScriptPadShowHints(it) },
+                    onAutoBindMnemonicKana = { runAutoBindKana() },
+                    onClearKanaBinding = { componentKey -> viewModel.setKanaBinding(null, componentKey) },
                     onUnhideApp = { viewModel.toggleHidden(it) },
                     onExportBackup = { exportLauncher.launch("coldboot-launcher-backup.json") },
                     onImportBackup = { importLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
@@ -332,11 +396,13 @@ fun ColdbootRoot(
                 groups = state.groups,
                 isSwipeLeft = state.behavior.swipeLeftAppKey == appBeingEdited.componentKey,
                 isSwipeRight = state.behavior.swipeRightAppKey == appBeingEdited.componentKey,
+                assignedKana = state.kanaForApp(appBeingEdited.componentKey),
                 launchesToday = state.focusStats.launchesFor(appBeingEdited.componentKey),
                 onRename = { viewModel.setCustomLabel(appBeingEdited.componentKey, it) },
                 onTogglePin = { viewModel.togglePinned(appBeingEdited.componentKey) },
                 onToggleMindful = { viewModel.toggleMindful(appBeingEdited.componentKey) },
                 onAssignGroup = { viewModel.assignAppToGroup(appBeingEdited.componentKey, it) },
+                onAssignKana = { kana -> viewModel.setKanaBinding(kana, appBeingEdited.componentKey) },
                 onSetSwipeLeft = {
                     val next = if (state.behavior.swipeLeftAppKey == appBeingEdited.componentKey) null else appBeingEdited.componentKey
                     viewModel.setSwipeLeftApp(next)
@@ -349,6 +415,26 @@ fun ColdbootRoot(
                 onOpenAppInfo = { viewModel.openAppInfo(appBeingEdited) },
                 onRequestUninstall = { viewModel.requestUninstall(appBeingEdited) },
                 onDismiss = { editingApp = null },
+            )
+        }
+
+        // Ideal Kana Stroke Reveal Overlay (runs before launch)
+        val revealPair = pendingKanaReveal
+        if (revealPair != null) {
+            val (glyph, targetApp) = revealPair
+            IdealKanaRevealOverlay(
+                glyph = glyph,
+                targetApp = targetApp,
+                practiceCount = (state.kanaPracticeCounts[glyph.char] ?: 1) - 1,
+                state = state,
+                onLaunchNow = {
+                    pendingKanaReveal = null
+                    activeOverlay = ActiveOverlay.NONE
+                    requestLaunch(targetApp)
+                },
+                onCancel = {
+                    pendingKanaReveal = null
+                },
             )
         }
 

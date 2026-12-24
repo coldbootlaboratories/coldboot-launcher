@@ -5,6 +5,7 @@ import coldboot.launcher.model.FontStyleId
 import coldboot.launcher.model.LauncherBehavior
 import coldboot.launcher.model.ListAlignment
 import coldboot.launcher.model.PaletteId
+import coldboot.launcher.model.ScriptPadConfig
 import coldboot.launcher.model.TextScaleOption
 import coldboot.launcher.model.ThemeId
 import coldboot.launcher.model.ThemeTokens
@@ -15,7 +16,7 @@ import coldboot.launcher.model.ThemeTokens
  * ignores unknown fields for forward/backward compatibility across app updates.
  */
 object LauncherBackupCodec {
-    private const val CURRENT_SCHEMA_VERSION = 1
+    private const val CURRENT_SCHEMA_VERSION = 2
 
     fun encode(prefs: PersistedLauncherPrefs): String {
         val sb = StringBuilder()
@@ -34,12 +35,16 @@ object LauncherBackupCodec {
         sb.appendLine("  \"swipeLeftAppKey\": ${quoteNullable(prefs.behavior.swipeLeftAppKey)},")
         sb.appendLine("  \"swipeRightAppKey\": ${quoteNullable(prefs.behavior.swipeRightAppKey)},")
         sb.appendLine("  \"dailyIntention\": ${quote(prefs.behavior.dailyIntention)},")
+        sb.appendLine("  \"scriptPadEnabled\": ${prefs.scriptPad.enabled},")
+        sb.appendLine("  \"scriptPadDrawOnHome\": ${prefs.scriptPad.drawOnHome},")
+        sb.appendLine("  \"scriptPadShowHints\": ${prefs.scriptPad.showHints},")
         sb.appendLine("  \"pinnedKeys\": ${encodeStringList(prefs.pinnedKeys.sorted())},")
         sb.appendLine("  \"hiddenKeys\": ${encodeStringList(prefs.hiddenKeys.sorted())},")
         sb.appendLine("  \"mindfulKeys\": ${encodeStringList(prefs.mindfulKeys.sorted())},")
         sb.appendLine("  \"customLabels\": ${encodeStringMap(prefs.customLabels)},")
         sb.appendLine("  \"groupAssignments\": ${encodeStringMap(prefs.groupAssignments)},")
-        sb.appendLine("  \"groupNames\": ${encodeStringMap(prefs.groupNames)}")
+        sb.appendLine("  \"groupNames\": ${encodeStringMap(prefs.groupNames)},")
+        sb.appendLine("  \"kanaBindings\": ${encodeStringMap(prefs.kanaBindings)}")
         sb.append("}")
         return sb.toString()
     }
@@ -65,6 +70,11 @@ object LauncherBackupCodec {
             swipeRightAppKey = (root["swipeRightAppKey"] as? String)?.takeIf { it.isNotBlank() },
             dailyIntention = (root["dailyIntention"] as? String).orEmpty().trim(),
         )
+        val scriptPad = ScriptPadConfig(
+            enabled = (root["scriptPadEnabled"] as? Boolean) ?: true,
+            drawOnHome = (root["scriptPadDrawOnHome"] as? Boolean) ?: false,
+            showHints = (root["scriptPadShowHints"] as? Boolean) ?: true,
+        )
 
         val storedGroupNames = asStringMap(root["groupNames"])
 
@@ -72,12 +82,14 @@ object LauncherBackupCodec {
             themeId = themeId,
             tokens = tokens,
             behavior = behavior,
+            scriptPad = scriptPad,
             pinnedKeys = asStringSet(root["pinnedKeys"]),
             hiddenKeys = asStringSet(root["hiddenKeys"]),
             mindfulKeys = asStringSet(root["mindfulKeys"]),
             customLabels = asStringMap(root["customLabels"]),
             groupAssignments = asStringMap(root["groupAssignments"]),
             groupNames = AppGroup.DEFAULT_NAMES + storedGroupNames,
+            kanaBindings = asStringMap(root["kanaBindings"]),
         )
     }
 

@@ -57,10 +57,16 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             .filter { it.isHidden }
             .sortedBy { it.displayLabel.lowercase() }
 
+        val kanaMapped = prefs.kanaBindings.mapNotNull { (kana, key) ->
+            val app = appByKey[key]
+            if (app != null && !app.isHidden) kana to app else null
+        }.toMap()
+
         HomeState(
             themeId = prefs.themeId,
             tokens = prefs.tokens,
             behavior = prefs.behavior,
+            scriptPad = prefs.scriptPad,
             focusStats = prefs.focusStats,
             formattedTime = telemetry.formatTime(prefs.tokens.use24hClock),
             formattedDate = telemetry.formatDate(),
@@ -74,6 +80,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             hiddenApps = hidden,
             swipeLeftApp = prefs.behavior.swipeLeftAppKey?.let { appByKey[it] },
             swipeRightApp = prefs.behavior.swipeRightAppKey?.let { appByKey[it] },
+            kanaBindings = kanaMapped,
+            kanaPracticeCounts = prefs.kanaPracticeCounts,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -231,5 +239,36 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun renameGroup(groupId: String, name: String) = viewModelScope.launch {
         prefsStore.renameGroup(groupId, name)
+    }
+
+    fun setScriptPadEnabled(enabled: Boolean) = viewModelScope.launch {
+        prefsStore.setScriptPadEnabled(enabled)
+    }
+
+    fun setScriptPadDrawOnHome(enabled: Boolean) = viewModelScope.launch {
+        prefsStore.setScriptPadDrawOnHome(enabled)
+    }
+
+    fun setScriptPadShowHints(enabled: Boolean) = viewModelScope.launch {
+        prefsStore.setScriptPadShowHints(enabled)
+    }
+
+    fun setKanaBinding(kanaChar: String?, componentKey: String) = viewModelScope.launch {
+        prefsStore.setKanaBinding(kanaChar, componentKey)
+    }
+
+    fun recordKanaPractice(kanaChar: String) = viewModelScope.launch {
+        prefsStore.recordKanaPractice(kanaChar)
+    }
+
+    suspend fun autoBindMnemonicKana(): Int {
+        val currentState = homeState.value
+        val existing = currentState.kanaBindings.mapValues { it.value.componentKey }
+        val updated = coldboot.launcher.data.HiraganaCatalog.suggestMnemonicBindings(
+            apps = currentState.allApps,
+            existingBindings = existing,
+        )
+        prefsStore.replaceKanaBindings(updated)
+        return (updated.size - existing.size).coerceAtLeast(0)
     }
 }

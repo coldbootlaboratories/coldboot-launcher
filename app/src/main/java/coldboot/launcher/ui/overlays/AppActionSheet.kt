@@ -3,6 +3,7 @@ package coldboot.launcher.ui.overlays
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Text
@@ -30,6 +32,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coldboot.launcher.data.HiraganaCatalog
 import coldboot.launcher.model.AppEntry
 import coldboot.launcher.model.AppGroup
 
@@ -39,11 +42,13 @@ fun AppActionSheet(
     groups: List<AppGroup>,
     isSwipeLeft: Boolean,
     isSwipeRight: Boolean,
+    assignedKana: String?,
     launchesToday: Int,
     onRename: (String?) -> Unit,
     onTogglePin: () -> Unit,
     onToggleMindful: () -> Unit,
     onAssignGroup: (String?) -> Unit,
+    onAssignKana: (String?) -> Unit,
     onSetSwipeLeft: () -> Unit,
     onSetSwipeRight: () -> Unit,
     onToggleHide: () -> Unit,
@@ -181,6 +186,71 @@ fun AppActionSheet(
                                 onDismiss()
                             },
                         )
+                    }
+                }
+            }
+
+            // Hiragana drawing shortcut picker
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = if (assignedKana != null) "Hiragana Shortcut ($assignedKana)" else "Hiragana Drawing Shortcut",
+                    color = Color.White.copy(alpha = 0.6f),
+                    fontSize = 12.sp,
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .border(
+                                1.dp,
+                                if (assignedKana == null) Color.White else Color.White.copy(alpha = 0.16f),
+                                RoundedCornerShape(8.dp),
+                            )
+                            .background(
+                                if (assignedKana == null) Color.White.copy(alpha = 0.16f) else Color.Black,
+                                RoundedCornerShape(8.dp),
+                            )
+                            .clickable {
+                                onAssignKana(null)
+                                onDismiss()
+                            }
+                            .padding(horizontal = 10.dp, vertical = 7.dp),
+                    ) {
+                        Text("None", color = Color.White.copy(alpha = 0.8f), fontSize = 11.sp)
+                    }
+                    HiraganaCatalog.all.forEach { glyph ->
+                        val isSelected = assignedKana == glyph.char
+                        Box(
+                            modifier = Modifier
+                                .border(
+                                    1.dp,
+                                    if (isSelected) Color.White else Color.White.copy(alpha = 0.16f),
+                                    RoundedCornerShape(8.dp),
+                                )
+                                .background(
+                                    if (isSelected) Color.White.copy(alpha = 0.2f) else Color.Black,
+                                    RoundedCornerShape(8.dp),
+                                )
+                                .clickable {
+                                    onAssignKana(glyph.char)
+                                    onDismiss()
+                                }
+                                .padding(horizontal = 9.dp, vertical = 5.dp),
+                        ) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(glyph.char, color = Color.White, fontSize = 15.sp)
+                                Text(
+                                    glyph.romaji,
+                                    color = Color.White.copy(alpha = 0.5f),
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 9.sp,
+                                )
+                            }
+                        }
                     }
                 }
             }

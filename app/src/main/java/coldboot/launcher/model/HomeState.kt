@@ -7,6 +7,7 @@ data class HomeState(
     val themeId: ThemeId = ThemeId.MINIMALIST,
     val tokens: ThemeTokens = ThemeTokens(),
     val behavior: LauncherBehavior = LauncherBehavior(),
+    val scriptPad: ScriptPadConfig = ScriptPadConfig(),
     val focusStats: DailyFocusStats = DailyFocusStats(),
     val formattedTime: String = "00:00",
     val formattedDate: String = "",
@@ -20,7 +21,12 @@ data class HomeState(
     val hiddenApps: List<AppEntry> = emptyList(),
     val swipeLeftApp: AppEntry? = null,
     val swipeRightApp: AppEntry? = null,
-)
+    val kanaBindings: Map<String, AppEntry> = emptyMap(),
+    val kanaPracticeCounts: Map<String, Int> = emptyMap(),
+) {
+    fun kanaForApp(componentKey: String): String? =
+        kanaBindings.entries.firstOrNull { it.value.componentKey == componentKey }?.key
+}
 
 /**
  * Pure state-derivation helpers so filtering, grouping, alphabet indexing,

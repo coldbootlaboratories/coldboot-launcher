@@ -18,6 +18,7 @@ import coldboot.launcher.model.HomeStateBuilder
 import coldboot.launcher.model.LauncherBehavior
 import coldboot.launcher.model.ListAlignment
 import coldboot.launcher.model.PaletteId
+import coldboot.launcher.model.ScriptPadConfig
 import coldboot.launcher.model.TextScaleOption
 import coldboot.launcher.model.ThemeId
 import coldboot.launcher.model.ThemeTokens
@@ -36,6 +37,7 @@ data class PersistedLauncherPrefs(
     val themeId: ThemeId = ThemeId.MINIMALIST,
     val tokens: ThemeTokens = ThemeTokens(),
     val behavior: LauncherBehavior = LauncherBehavior(),
+    val scriptPad: ScriptPadConfig = ScriptPadConfig(),
     val focusStats: DailyFocusStats = DailyFocusStats(),
     val recentKeys: List<String> = emptyList(),
     val pinnedKeys: Set<String> = emptySet(),
@@ -44,12 +46,14 @@ data class PersistedLauncherPrefs(
     val customLabels: Map<String, String> = emptyMap(),
     val groupAssignments: Map<String, String> = emptyMap(),
     val groupNames: Map<String, String> = AppGroup.DEFAULT_NAMES,
+    val kanaBindings: Map<String, String> = emptyMap(),
+    val kanaPracticeCounts: Map<String, Int> = emptyMap(),
 )
 
 /**
  * Local-only DataStore persistence for theme choices, typography, mindful delay,
- * local focus stats, recent apps, swipe shortcuts, pinned/hidden apps, custom labels,
- * group assignments, and JSON backup/restore.
+ * Script Pad Kana bindings & practice stats, local focus stats, recent apps,
+ * swipe shortcuts, pinned/hidden apps, custom labels, group assignments, and JSON backup/restore.
  */
 class LauncherPreferencesStore(
     private val context: Context,
@@ -69,6 +73,12 @@ class LauncherPreferencesStore(
         val SWIPE_LEFT_KEY = stringPreferencesKey("swipe_left_key")
         val SWIPE_RIGHT_KEY = stringPreferencesKey("swipe_right_key")
         val DAILY_INTENTION = stringPreferencesKey("daily_intention")
+
+        val SCRIPT_PAD_ENABLED = booleanPreferencesKey("script_pad_enabled")
+        val SCRIPT_PAD_DRAW_ON_HOME = booleanPreferencesKey("script_pad_draw_on_home")
+        val SCRIPT_PAD_SHOW_HINTS = booleanPreferencesKey("script_pad_show_hints")
+        val KANA_BINDINGS = stringSetPreferencesKey("kana_bindings")
+        val KANA_PRACTICE_COUNTS = stringSetPreferencesKey("kana_practice_counts")
 
         val STATS_DATE_ISO = stringPreferencesKey("stats_date_iso")
         val DISTRACTIONS_SAVED = intPreferencesKey("distractions_saved")
@@ -100,6 +110,9 @@ class LauncherPreferencesStore(
         } else {
             emptyMap()
         }
+        val practiceCounts = decodeMap(prefs[Keys.KANA_PRACTICE_COUNTS].orEmpty())
+            .mapNotNull { (k, v) -> v.toIntOrNull()?.let { k to it } }
+            .toMap()
 
         PersistedLauncherPrefs(
             themeId = ThemeId.fromKey(prefs[Keys.THEME_ID]),
@@ -119,6 +132,11 @@ class LauncherPreferencesStore(
                 swipeRightAppKey = prefs[Keys.SWIPE_RIGHT_KEY]?.takeIf { it.isNotBlank() },
                 dailyIntention = prefs[Keys.DAILY_INTENTION].orEmpty(),
             ),
+            scriptPad = ScriptPadConfig(
+                enabled = prefs[Keys.SCRIPT_PAD_ENABLED] ?: true,
+                drawOnHome = prefs[Keys.SCRIPT_PAD_DRAW_ON_HOME] ?: false,
+                showHints = prefs[Keys.SCRIPT_PAD_SHOW_HINTS] ?: true,
+            ),
             focusStats = DailyFocusStats(
                 dateIso = todayIso,
                 distractionsSavedToday = if (isToday) (prefs[Keys.DISTRACTIONS_SAVED] ?: 0) else 0,
@@ -134,6 +152,8 @@ class LauncherPreferencesStore(
             customLabels = decodeMap(prefs[Keys.CUSTOM_LABELS].orEmpty()),
             groupAssignments = decodeMap(prefs[Keys.GROUP_ASSIGNMENTS].orEmpty()),
             groupNames = AppGroup.DEFAULT_NAMES + storedGroupNames,
+            kanaBindings = decodeMap(prefs[Keys.KANA_BINDINGS].orEmpty()),
+            kanaPracticeCounts = practiceCounts,
         )
     }
 
@@ -169,6 +189,11 @@ class LauncherPreferencesStore(
             prefs[Keys.CUSTOM_LABELS] = encodeMap(restored.customLabels)
             prefs[Keys.GROUP_ASSIGNMENTS] = encodeMap(restored.groupAssignments)
             prefs[Keys.GROUP_NAMES] = encodeMap(restored.groupNames)
+
+            prefs[Keys.SCRIPT_PAD_ENABLED] = restored.scriptPad.enabled
+            prefs[Keys.SCRIPT_PAD_DRAW_ON_HOME] = restored.scriptPad.drawOnHome
+            prefs[Keys.SCRIPT_PAD_SHOW_HINTS] = restored.scriptPad.showHints
+            prefs[Keys.KANA_BINDINGS] = encodeMap(restored.kanaBindings)
         }
         return Result.success(Unit)
     }
@@ -324,6 +349,45 @@ class LauncherPreferencesStore(
             val cleaned = name.trim()
             if (cleaned.isEmpty()) map.remove(groupId) else map[groupId] = cleaned
             prefs[Keys.GROUP_NAMES] = encodeMap(map)
+        }
+    }
+
+    suspend fun setScriptPadEnabled(enabled: Boolean) {
+        context.coldbootDataStore.edit { it[Keys.SCRIPT_PAD_ENABLED] = enabled }
+    }
+
+    suspend fun setScriptPadDrawOnHome(enabled: Boolean) {
+        context.coldbootDataStore.edit { it[Keys.SCRIPT_PAD_DRAW_ON_HOME] = enabled }
+    }
+
+    suspend fun setScriptPadShowHints(enabled: Boolean) {
+        context.coldbootDataStore.edit { it[Keys.SCRIPT_PAD_SHOW_HINTS] = enabled }
+    }
+
+    suspend fun setKanaBinding(kanaChar: String?, componentKey: String) {
+        context.coldbootDataStore.edit { prefs ->
+            val map = decodeMap(prefs[Keys.KANA_BINDINGS].orEmpty()).toMutableMap()
+            // Remove any prior character pointing to this app so 1 app <-> 1 character stays clean
+            map.entries.removeAll { it.value == componentKey }
+            if (!kanaChar.isNullOrBlank()) {
+                map[kanaChar] = componentKey
+            }
+            prefs[Keys.KANA_BINDINGS] = encodeMap(map)
+        }
+    }
+
+    suspend fun replaceKanaBindings(bindings: Map<String, String>) {
+        context.coldbootDataStore.edit { prefs ->
+            prefs[Keys.KANA_BINDINGS] = encodeMap(bindings)
+        }
+    }
+
+    suspend fun recordKanaPractice(kanaChar: String) {
+        context.coldbootDataStore.edit { prefs ->
+            val map = decodeMap(prefs[Keys.KANA_PRACTICE_COUNTS].orEmpty()).toMutableMap()
+            val next = (map[kanaChar]?.toIntOrNull() ?: 0) + 1
+            map[kanaChar] = next.toString()
+            prefs[Keys.KANA_PRACTICE_COUNTS] = encodeMap(map)
         }
     }
 

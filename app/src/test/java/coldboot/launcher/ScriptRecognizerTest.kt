@@ -1,0 +1,85 @@
+package coldboot.launcher
+
+import coldboot.launcher.data.HiraganaCatalog
+import coldboot.launcher.data.LauncherBackupCodec
+import coldboot.launcher.data.PersistedLauncherPrefs
+import coldboot.launcher.data.ScriptRecognizer
+import coldboot.launcher.model.AppEntry
+import coldboot.launcher.model.ScriptPadConfig
+import coldboot.launcher.model.StrokePoint
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ScriptRecognizerTest {
+
+    @Test
+    fun catalog_containsAll46UniqueGojuonHiraganaWithValidStrokes() {
+        assertEquals(46, HiraganaCatalog.all.size)
+        assertEquals(46, HiraganaCatalog.all.map { it.char }.toSet().size)
+        HiraganaCatalog.all.forEach { glyph ->
+            assertTrue("Missing romaji for ${glyph.char}", glyph.romaji.isNotBlank())
+            assertTrue("No strokes for ${glyph.char}", glyph.strokes.isNotEmpty())
+            glyph.strokes.forEach { stroke ->
+                assertTrue("Stroke too short for ${glyph.char}", stroke.size >= 2)
+            }
+        }
+    }
+
+    @Test
+    fun recognizer_identifiesScaledAndNoisyDrawingsAccurately() {
+        val testChars = listOf("あ", "い", "う", "か", "く", "し", "つ", "の", "へ", "め", "ゆ", "ん")
+        for (ch in testChars) {
+            val glyph = HiraganaCatalog.findByChar(ch)!!
+            // Simulate finger drawing in pixel coordinates (offset + scaled + slight jitter)
+            val drawn = glyph.strokes.mapIndexed { sIdx, stroke ->
+                stroke.mapIndexed { pIdx, pt ->
+                    val jitterX = if ((sIdx + pIdx) % 2 == 0) 6f else -5f
+                    val jitterY = if ((sIdx + pIdx) % 3 == 0) 5f else -4f
+                    StrokePoint(
+                        x = 120f + pt.x * 380f + jitterX,
+                        y = 240f + pt.y * 380f + jitterY,
+                    )
+                }
+            }
+
+            val top = ScriptRecognizer.recognize(drawn, HiraganaCatalog.all, maxResults = 3).firstOrNull()
+            assertEquals("Expected $ch to be top match", ch, top?.glyph?.char)
+            assertTrue("Expected high confidence for $ch, got ${top?.score}", (top?.score ?: 0f) > 0.6f)
+        }
+    }
+
+    @Test
+    fun mnemonicAutoBinder_pairsMatchingSyllablesAndPreservesExisting() {
+        val apps = listOf(
+            AppEntry("c/.Cam", "c", ".Cam", "Camera", isPinned = true),
+            AppEntry("m/.Msg", "m", ".Msg", "Messages", isPinned = true),
+            AppEntry("o/.Obs", "o", ".Obs", "Obsidian"),
+            AppEntry("s/.Snap", "s", ".Snap", "Snapchat"),
+            AppEntry("y/.Yt", "y", ".Yt", "YouTube"),
+        )
+
+        // User already manually bound Snapchat to あ
+        val existing = mapOf("あ" to "s/.Snap")
+        val updated = HiraganaCatalog.suggestMnemonicBindings(apps, existing)
+
+        assertEquals("s/.Snap", updated["あ"])
+        assertEquals("c/.Cam", updated["か"])
+        assertEquals("m/.Msg", updated["め"])
+        assertEquals("o/.Obs", updated["お"])
+        assertEquals("y/.Yt", updated["よ"] ?: updated["ゆ"])
+    }
+
+    @Test
+    fun backupCodec_roundTripsScriptPadConfigAndKanaBindings() {
+        val original = PersistedLauncherPrefs(
+            scriptPad = ScriptPadConfig(enabled = true, drawOnHome = true, showHints = false),
+            kanaBindings = mapOf("あ" to "com.snapchat.android/.Main", "か" to "com.android.camera2/.Main"),
+        )
+        val json = LauncherBackupCodec.encode(original)
+        val restored = LauncherBackupCodec.decode(json).getOrThrow()
+
+        assertEquals(original.scriptPad, restored.scriptPad)
+        assertEquals(original.kanaBindings, restored.kanaBindings)
+    }
+}

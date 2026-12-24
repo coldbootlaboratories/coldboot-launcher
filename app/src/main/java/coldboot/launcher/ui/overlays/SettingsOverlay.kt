@@ -50,6 +50,7 @@ fun SettingsOverlay(
     state: HomeState,
     backupStatusMessage: String?,
     autoOrganizeStatusMessage: String?,
+    scriptPadStatusMessage: String?,
     onSelectTheme: (ThemeId) -> Unit,
     onSelectPalette: (PaletteId) -> Unit,
     onSelectFontStyle: (FontStyleId) -> Unit,
@@ -66,6 +67,11 @@ fun SettingsOverlay(
     onRenameGroup: (String, String) -> Unit,
     onAutoOrganizeNew: () -> Unit,
     onAutoOrganizeResetAll: () -> Unit,
+    onToggleScriptPadEnabled: (Boolean) -> Unit,
+    onToggleScriptPadDrawOnHome: (Boolean) -> Unit,
+    onToggleScriptPadShowHints: (Boolean) -> Unit,
+    onAutoBindMnemonicKana: () -> Unit,
+    onClearKanaBinding: (String) -> Unit,
     onUnhideApp: (String) -> Unit,
     onExportBackup: () -> Unit,
     onImportBackup: () -> Unit,
@@ -486,6 +492,114 @@ fun SettingsOverlay(
                             fontFamily = FontFamily.Monospace,
                             fontSize = 11.sp,
                         )
+                    }
+                }
+            }
+
+            // Script Pad (Hiragana Language-Learning Shortcuts)
+            SettingsSection("Script Pad · Hiragana (${state.kanaBindings.size} bound)") {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Enable Script Pad", color = Color.White, fontSize = 14.sp)
+                            Text(
+                                text = "Draw Hiragana shortcuts to open apps & learn stroke order",
+                                color = Color.White.copy(alpha = 0.45f),
+                                fontSize = 11.sp,
+                            )
+                        }
+                        Switch(
+                            checked = state.scriptPad.enabled,
+                            onCheckedChange = onToggleScriptPadEnabled,
+                            colors = SwitchDefaults.colors(checkedThumbColor = palette.primary),
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Draw Directly on Home", color = Color.White, fontSize = 14.sp)
+                            Text(
+                                text = "Embed a live drawing pad on the lower Home canvas",
+                                color = Color.White.copy(alpha = 0.45f),
+                                fontSize = 11.sp,
+                            )
+                        }
+                        Switch(
+                            checked = state.scriptPad.drawOnHome,
+                            onCheckedChange = onToggleScriptPadDrawOnHome,
+                            colors = SwitchDefaults.colors(checkedThumbColor = palette.primary),
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("Show Kana Hint Chips", color = Color.White, fontSize = 14.sp)
+                        Switch(
+                            checked = state.scriptPad.showHints,
+                            onCheckedChange = onToggleScriptPadShowHints,
+                            colors = SwitchDefaults.colors(checkedThumbColor = palette.primary),
+                        )
+                    }
+
+                    SelectableChip(
+                        label = "Auto-Bind Mnemonic Hiragana",
+                        selected = true,
+                        accent = palette.primary,
+                        accentDim = palette.primaryDim,
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = onAutoBindMnemonicKana,
+                    )
+
+                    if (!scriptPadStatusMessage.isNullOrBlank()) {
+                        Text(
+                            text = scriptPadStatusMessage,
+                            color = palette.primary,
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 11.sp,
+                        )
+                    }
+
+                    if (state.kanaBindings.isNotEmpty()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            state.kanaBindings.entries.sortedBy { it.key }.forEach { (kana, app) ->
+                                val glyph = coldboot.launcher.data.HiraganaCatalog.findByChar(kana)
+                                val count = state.kanaPracticeCounts[kana] ?: 0
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(8.dp))
+                                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = "$kana (${glyph?.romaji.orEmpty()}) → ${app.displayLabel}" +
+                                            if (count > 0) " · ${count}×" else "",
+                                        color = Color.White,
+                                        fontSize = 13.sp,
+                                    )
+                                    Text(
+                                        text = "Remove",
+                                        color = palette.primary,
+                                        fontSize = 12.sp,
+                                        modifier = Modifier
+                                            .clickable { onClearKanaBinding(app.componentKey) }
+                                            .padding(horizontal = 4.dp),
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
