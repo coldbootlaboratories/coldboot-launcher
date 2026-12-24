@@ -1,9 +1,11 @@
 package coldboot.launcher.ui.theme
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,10 +22,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -65,12 +70,14 @@ private val CoreRightShape: Shape = GenericShape { size, _ ->
 object TacticalHudRenderer : ThemeRenderer {
     override val id: ThemeId = ThemeId.TACTICAL_HUD
 
+    @OptIn(ExperimentalFoundationApi::class)
     @Composable
     override fun RenderHome(
         state: HomeState,
         actions: ThemeActions,
     ) {
         val palette = ThemePalettes.resolve(state.tokens.paletteId)
+        val haptics = LocalHapticFeedback.current
         val groups = state.groups
         val g1 = groups.getOrElse(0) { AppGroup(AppGroup.GROUP_1_ID, "Productivity", "CORE · 1") }
         val g2 = groups.getOrElse(1) { AppGroup(AppGroup.GROUP_2_ID, "Comms", "CORE · 2") }
@@ -87,10 +94,25 @@ object TacticalHudRenderer : ThemeRenderer {
                 .background(Color.Black)
                 .padding(10.dp),
         ) {
-            // Outer double frame with subtle diagonal hazard accent
+            // Outer double frame with subtle diagonal hazard hatching
             Box(
                 modifier = Modifier
                     .fillMaxSize()
+                    .clipToBounds()
+                    .drawBehind {
+                        val step = 12.dp.toPx()
+                        val hatchColor = palette.primary.copy(alpha = 0.22f)
+                        var x = -size.height
+                        while (x < size.width + size.height) {
+                            drawLine(
+                                color = hatchColor,
+                                start = Offset(x, 0f),
+                                end = Offset(x + size.height, size.height),
+                                strokeWidth = 4.dp.toPx(),
+                            )
+                            x += step
+                        }
+                    }
                     .border(2.dp, palette.primary)
                     .padding(6.dp)
                     .border(1.dp, palette.primary)
@@ -239,7 +261,13 @@ object TacticalHudRenderer : ThemeRenderer {
                                                 .border(1.dp, palette.primary)
                                                 .background(if (isHighlighted) palette.secondary else Color.Black)
                                                 .drawStripes(enabled = isHighlighted)
-                                                .clickable { actions.onLaunchApp(app) }
+                                                .combinedClickable(
+                                                    onClick = { actions.onLaunchApp(app) },
+                                                    onLongClick = {
+                                                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                        actions.onEditApp(app)
+                                                    },
+                                                )
                                                 .padding(vertical = 8.dp, horizontal = 8.dp),
                                             contentAlignment = Alignment.Center,
                                         ) {

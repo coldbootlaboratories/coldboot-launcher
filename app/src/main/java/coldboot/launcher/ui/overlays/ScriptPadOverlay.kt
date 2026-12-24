@@ -190,10 +190,19 @@ fun ScriptPadOverlay(
         }
     }
 
-    // 750ms post-stroke debounce for natural multi-stroke Kana writing
+    // 750ms post-stroke debounce with live visual progress bar for natural multi-stroke Kana writing
+    val debounceProgress = remember { Animatable(0f) }
     LaunchedEffect(strokeRevision, isDrawing) {
-        if (isDrawing || completedStrokes.isEmpty()) return@LaunchedEffect
-        delay(750L)
+        if (isDrawing || completedStrokes.isEmpty()) {
+            debounceProgress.snapTo(0f)
+            return@LaunchedEffect
+        }
+        debounceProgress.snapTo(0f)
+        debounceProgress.animateTo(
+            targetValue = 1f,
+            animationSpec = tween(durationMillis = 750, easing = LinearEasing),
+        )
+        debounceProgress.snapTo(0f)
         evaluateDrawing(autoTrigger = true)
     }
 
@@ -562,6 +571,17 @@ fun ScriptPadOverlay(
                         modifier = Modifier.align(Alignment.Center),
                     )
                 }
+
+                // Live 750ms multi-stroke recognition timer bar
+                if (debounceProgress.value > 0.01f) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .fillMaxWidth(debounceProgress.value)
+                            .height(3.dp)
+                            .background(accent),
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(8.dp))
@@ -893,9 +913,18 @@ fun HomeEmbeddedScriptPad(
         state.kanaBindings.keys.mapNotNull { HiraganaCatalog.findByChar(it) }
     }
 
+    val homeDebounce = remember { Animatable(0f) }
     LaunchedEffect(strokeRevision, isDrawing) {
-        if (isDrawing || completedStrokes.isEmpty()) return@LaunchedEffect
-        delay(750L)
+        if (isDrawing || completedStrokes.isEmpty()) {
+            homeDebounce.snapTo(0f)
+            return@LaunchedEffect
+        }
+        homeDebounce.snapTo(0f)
+        homeDebounce.animateTo(
+            targetValue = 1f,
+            animationSpec = tween(durationMillis = 750, easing = LinearEasing),
+        )
+        homeDebounce.snapTo(0f)
         if (boundGlyphs.isEmpty()) {
             completedStrokes.clear()
             onOpenFullPad()
@@ -973,6 +1002,16 @@ fun HomeEmbeddedScriptPad(
                 fontFamily = FontFamily.Monospace,
                 fontSize = 11.sp,
                 modifier = Modifier.align(Alignment.Center),
+            )
+        }
+
+        if (homeDebounce.value > 0.01f) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth(homeDebounce.value)
+                    .height(2.5.dp)
+                    .background(accent),
             )
         }
     }

@@ -2,9 +2,13 @@ package coldboot.launcher.ui.theme
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -39,6 +43,7 @@ import coldboot.launcher.model.ThemeId
 object MinimalistRenderer : ThemeRenderer {
     override val id: ThemeId = ThemeId.MINIMALIST
 
+    @OptIn(ExperimentalFoundationApi::class)
     @Composable
     override fun RenderHome(
         state: HomeState,
@@ -46,6 +51,7 @@ object MinimalistRenderer : ThemeRenderer {
     ) {
         val palette = ThemePalettes.resolve(state.tokens.paletteId)
         val scrollState = rememberScrollState()
+        val haptics = LocalHapticFeedback.current
         val fontFamily = when (state.tokens.fontStyle) {
             FontStyleId.SANS -> FontFamily.SansSerif
             FontStyleId.MONO -> FontFamily.Monospace
@@ -211,7 +217,13 @@ object MinimalistRenderer : ThemeRenderer {
                                         textAlign = textAlign,
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .clickable { actions.onLaunchApp(app) }
+                                            .combinedClickable(
+                                                onClick = { actions.onLaunchApp(app) },
+                                                onLongClick = {
+                                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                    actions.onEditApp(app)
+                                                },
+                                            )
                                             .padding(vertical = 6.dp),
                                     )
                                 }
@@ -232,7 +244,13 @@ object MinimalistRenderer : ThemeRenderer {
                         textAlign = textAlign,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { actions.onLaunchApp(app) }
+                            .combinedClickable(
+                                onClick = { actions.onLaunchApp(app) },
+                                onLongClick = {
+                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    actions.onEditApp(app)
+                                },
+                            )
                             .padding(vertical = 8.dp),
                     )
                 }

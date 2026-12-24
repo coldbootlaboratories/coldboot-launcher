@@ -257,6 +257,7 @@ fun AppDrawerOverlay(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
+                            val boundKana = state.kanaForApp(app.componentKey)
                             Row(
                                 modifier = Modifier.weight(1f),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -270,6 +271,9 @@ fun AppDrawerOverlay(
                                 )
                                 if (app.isPinned) {
                                     BadgePill("PIN", accent, fgColor)
+                                }
+                                if (boundKana != null) {
+                                    BadgePill(boundKana, accent, fgColor)
                                 }
                                 if (app.isMindful) {
                                     BadgePill("◷", if (isLight) fgColor else palette.secondary, fgColor)

@@ -33,7 +33,7 @@ Every push to `main` automatically builds and updates the rolling debug APK rele
 - **Direct APK download:** https://github.com/coldbootlaboratories/coldboot-launcher/releases/download/latest-debug/coldboot-launcher-debug.apk
 - **Release page:** https://github.com/coldbootlaboratories/coldboot-launcher/releases/tag/latest-debug
 
-Tap the `.apk` on your Android 10+ phone to install, then press Home and select **Coldboot**.
+Tap the `.apk` on your Android 10+ phone to install, then press Home and select **Coldboot**. Starting with **v0.5.0**, debug builds use a consistent debug signing key so future test APKs install right over your previous build without losing settings or Hiragana mastery progress.
 
 ## Build & Install (From Source)
 

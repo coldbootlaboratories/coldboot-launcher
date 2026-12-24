@@ -1,5 +1,6 @@
 package coldboot.launcher.ui.overlays
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -17,6 +18,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
@@ -120,20 +124,19 @@ fun SettingsOverlay(
                 .verticalScroll(scrollState),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
-            // Theme picker (4 themes in 2x2 grid)
+            // Theme picker (4 visual preview cards in 2x2 grid)
             SettingsSection("Active Theme") {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     ThemeId.entries.chunked(2).forEach { rowThemes ->
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             rowThemes.forEach { theme ->
-                                SelectableChip(
-                                    label = theme.displayName,
+                                ThemePreviewCard(
+                                    theme = theme,
                                     selected = state.themeId == theme,
-                                    accent = palette.primary,
-                                    accentDim = palette.primaryDim,
+                                    palette = palette,
                                     modifier = Modifier.weight(1f),
                                     onClick = { onSelectTheme(theme) },
                                 )
@@ -787,5 +790,149 @@ private fun SettingsSection(
             letterSpacing = 1.sp,
         )
         content()
+    }
+}
+
+@Composable
+private fun ThemePreviewCard(
+    theme: ThemeId,
+    selected: Boolean,
+    palette: coldboot.launcher.ui.theme.ThemePalette,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val borderColor = if (selected) palette.primary else Color.White.copy(alpha = 0.16f)
+    val cardBg = if (selected) palette.primaryDim else Color.White.copy(alpha = 0.03f)
+
+    Column(
+        modifier = modifier
+            .border(if (selected) 1.5.dp else 1.dp, borderColor, RoundedCornerShape(12.dp))
+            .background(cardBg, RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        // Miniature Theme Preview Thumbnail
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(64.dp)
+                .border(0.75.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(6.dp))
+                .background(
+                    if (theme == ThemeId.PAPER) Color(0xFFF6F4EE) else Color.Black,
+                    RoundedCornerShape(6.dp),
+                ),
+        ) {
+            when (theme) {
+                ThemeId.MINIMALIST -> {
+                    val r = size.height * 0.22f
+                    val center = Offset(size.width * 0.5f, size.height * 0.34f)
+                    drawArc(
+                        color = palette.ring,
+                        startAngle = -90f,
+                        sweepAngle = 285f,
+                        useCenter = false,
+                        topLeft = Offset(center.x - r, center.y - r),
+                        size = Size(r * 2f, r * 2f),
+                        style = Stroke(width = 1.8.dp.toPx()),
+                    )
+                    // Minimal list lines
+                    listOf(0.68f, 0.80f, 0.90f).forEachIndexed { i, yFrac ->
+                        drawLine(
+                            color = Color.White.copy(alpha = 0.72f - i * 0.15f),
+                            start = Offset(size.width * 0.2f, size.height * yFrac),
+                            end = Offset(size.width * (0.62f - i * 0.08f), size.height * yFrac),
+                            strokeWidth = 2.dp.toPx(),
+                        )
+                    }
+                }
+                ThemeId.TACTICAL_HUD -> {
+                    drawRect(
+                        color = palette.primary,
+                        topLeft = Offset(4.dp.toPx(), 4.dp.toPx()),
+                        size = Size(size.width - 8.dp.toPx(), size.height - 8.dp.toPx()),
+                        style = Stroke(width = 1.2.dp.toPx()),
+                    )
+                    // Top core box
+                    drawRect(
+                        color = palette.primary,
+                        topLeft = Offset(size.width * 0.26f, size.height * 0.18f),
+                        size = Size(size.width * 0.48f, size.height * 0.28f),
+                        style = Stroke(width = 1.2.dp.toPx()),
+                    )
+                    // Two bottom cyan cores
+                    drawRect(
+                        color = palette.secondary,
+                        topLeft = Offset(size.width * 0.14f, size.height * 0.54f),
+                        size = Size(size.width * 0.30f, size.height * 0.28f),
+                    )
+                    drawRect(
+                        color = palette.secondary,
+                        topLeft = Offset(size.width * 0.56f, size.height * 0.54f),
+                        size = Size(size.width * 0.30f, size.height * 0.28f),
+                    )
+                }
+                ThemeId.TERMINAL -> {
+                    val ys = listOf(0.22f, 0.38f, 0.56f, 0.72f, 0.86f)
+                    ys.forEachIndexed { idx, yFrac ->
+                        val c = when (idx) {
+                            0 -> palette.primary
+                            2 -> palette.secondary
+                            else -> Color.White.copy(alpha = 0.65f)
+                        }
+                        drawLine(
+                            color = c,
+                            start = Offset(size.width * 0.12f, size.height * yFrac),
+                            end = Offset(size.width * (0.55f + (idx % 3) * 0.12f), size.height * yFrac),
+                            strokeWidth = 2.dp.toPx(),
+                        )
+                    }
+                }
+                ThemeId.PAPER -> {
+                    val ink = Color(0xFF141413)
+                    drawLine(
+                        color = ink,
+                        start = Offset(size.width * 0.14f, size.height * 0.28f),
+                        end = Offset(size.width * 0.44f, size.height * 0.28f),
+                        strokeWidth = 4.dp.toPx(),
+                    )
+                    drawLine(
+                        color = ink.copy(alpha = 0.4f),
+                        start = Offset(size.width * 0.14f, size.height * 0.44f),
+                        end = Offset(size.width * 0.86f, size.height * 0.44f),
+                        strokeWidth = 1.dp.toPx(),
+                    )
+                    listOf(0.62f, 0.76f, 0.88f).forEach { yFrac ->
+                        drawLine(
+                            color = ink.copy(alpha = 0.75f),
+                            start = Offset(size.width * 0.14f, size.height * yFrac),
+                            end = Offset(size.width * 0.60f, size.height * yFrac),
+                            strokeWidth = 1.8.dp.toPx(),
+                        )
+                    }
+                }
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = theme.displayName,
+                color = if (selected) Color.White else Color.White.copy(alpha = 0.78f),
+                fontSize = 12.sp,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                maxLines = 1,
+            )
+            if (selected) {
+                Text(
+                    text = "●",
+                    color = palette.primary,
+                    fontSize = 10.sp,
+                )
+            }
+        }
     }
 }

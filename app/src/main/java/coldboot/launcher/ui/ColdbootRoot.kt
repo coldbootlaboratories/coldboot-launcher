@@ -3,6 +3,16 @@ package coldboot.launcher.ui
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -214,10 +224,10 @@ fun ColdbootRoot(
             onOpenCalendar = { viewModel.openCalendar() },
             onOpenBatterySettings = { viewModel.openBatterySettings() },
             onAutoOrganize = { runAutoOrganize(overwriteExisting = false) },
+            onEditApp = { editingApp = it },
         )
     }
 
-    val renderer = ThemeRegistry.rendererFor(state.themeId)
     val rootBg = if (state.themeId.isLightSurface) Color(0xFFF6F4EE) else Color.Black
     val navFg = if (state.themeId.isLightSurface) Color(0xFF141413) else Color.White
 
@@ -268,11 +278,24 @@ fun ColdbootRoot(
                     .fillMaxWidth()
                     .weight(1f),
             ) {
-                renderer.RenderHome(state = state, actions = actions)
+                // Smooth crossfade when switching themes
+                AnimatedContent(
+                    targetState = state.themeId,
+                    transitionSpec = {
+                        fadeIn(tween(220)) togetherWith fadeOut(tween(180))
+                    },
+                    label = "themeCrossfade",
+                ) { themeId ->
+                    ThemeRegistry.rendererFor(themeId).RenderHome(state = state, actions = actions)
+                }
             }
 
             // Optional direct-draw Hiragana pad on the lower Home canvas
-            if (state.scriptPad.enabled && state.scriptPad.drawOnHome) {
+            AnimatedVisibility(
+                visible = state.scriptPad.enabled && state.scriptPad.drawOnHome,
+                enter = fadeIn(tween(180)) + slideInVertically(tween(200)) { it / 2 },
+                exit = fadeOut(tween(150)) + slideOutVertically(tween(160)) { it / 2 },
+            ) {
                 HomeEmbeddedScriptPad(
                     state = state,
                     onMatchBoundApp = { glyph, app, strokes, score ->
@@ -338,166 +361,203 @@ fun ColdbootRoot(
             }
         }
 
-        // Active Overlays
-        when (activeOverlay) {
-            ActiveOverlay.NONE -> Unit
-            ActiveOverlay.DRAWER -> {
-                AppDrawerOverlay(
+        // Animated App Drawer Overlay (slide up + fade)
+        AnimatedVisibility(
+            visible = activeOverlay == ActiveOverlay.DRAWER,
+            enter = fadeIn(tween(180)) + slideInVertically(tween(220)) { it / 6 },
+            exit = fadeOut(tween(150)) + slideOutVertically(tween(180)) { it / 6 },
+        ) {
+            AppDrawerOverlay(
+                state = state,
+                onLaunchApp = { requestLaunch(it) },
+                onEditApp = { editingApp = it },
+                onDismiss = { activeOverlay = ActiveOverlay.NONE },
+            )
+        }
+
+        // Animated Hiragana Script Pad Overlay (slide up + fade)
+        AnimatedVisibility(
+            visible = activeOverlay == ActiveOverlay.SCRIPT_PAD,
+            enter = fadeIn(tween(180)) + slideInVertically(tween(220)) { it / 6 },
+            exit = fadeOut(tween(150)) + slideOutVertically(tween(180)) { it / 6 },
+        ) {
+            ScriptPadOverlay(
+                state = state,
+                initialTraceGlyph = padTraceTarget,
+                onMatchBoundApp = { glyph, app, strokes, score ->
+                    triggerKanaMatch(glyph, app, strokes, score)
+                },
+                onSpeak = { viewModel.speakKana(it) },
+                onRecordPractice = { viewModel.recordKanaPractice(it) },
+                onAutoBindMnemonic = { runAutoBindKana() },
+                onToggleShowHints = { viewModel.setScriptPadShowHints(it) },
+                onToggleDrawOnHome = { viewModel.setScriptPadDrawOnHome(it) },
+                onToggleAudio = { viewModel.setScriptPadAudioEnabled(it) },
+                onToggleQuizMode = { viewModel.setScriptPadQuizMode(it) },
+                onDismiss = {
+                    padTraceTarget = null
+                    activeOverlay = ActiveOverlay.NONE
+                },
+            )
+        }
+
+        // Animated Group Modal Overlay (fade + scale)
+        AnimatedVisibility(
+            visible = activeOverlay == ActiveOverlay.GROUP_MODAL && activeGroupId != null,
+            enter = fadeIn(tween(160)) + scaleIn(tween(180), initialScale = 0.94f),
+            exit = fadeOut(tween(140)) + scaleOut(tween(150), targetScale = 0.94f),
+        ) {
+            val group = state.groups.firstOrNull { it.id == activeGroupId }
+            if (group != null) {
+                GroupModalOverlay(
+                    group = group,
                     state = state,
                     onLaunchApp = { requestLaunch(it) },
-                    onEditApp = { editingApp = it },
-                    onDismiss = { activeOverlay = ActiveOverlay.NONE },
-                )
-            }
-            ActiveOverlay.SCRIPT_PAD -> {
-                ScriptPadOverlay(
-                    state = state,
-                    initialTraceGlyph = padTraceTarget,
-                    onMatchBoundApp = { glyph, app, strokes, score ->
-                        triggerKanaMatch(glyph, app, strokes, score)
-                    },
-                    onSpeak = { viewModel.speakKana(it) },
-                    onRecordPractice = { viewModel.recordKanaPractice(it) },
-                    onAutoBindMnemonic = { runAutoBindKana() },
-                    onToggleShowHints = { viewModel.setScriptPadShowHints(it) },
-                    onToggleDrawOnHome = { viewModel.setScriptPadDrawOnHome(it) },
-                    onToggleAudio = { viewModel.setScriptPadAudioEnabled(it) },
-                    onToggleQuizMode = { viewModel.setScriptPadQuizMode(it) },
+                    onOpenDrawer = { activeOverlay = ActiveOverlay.DRAWER },
                     onDismiss = {
-                        padTraceTarget = null
                         activeOverlay = ActiveOverlay.NONE
+                        activeGroupId = null
                     },
-                )
-            }
-            ActiveOverlay.GROUP_MODAL -> {
-                val group = state.groups.firstOrNull { it.id == activeGroupId }
-                if (group != null) {
-                    GroupModalOverlay(
-                        group = group,
-                        state = state,
-                        onLaunchApp = { requestLaunch(it) },
-                        onOpenDrawer = { activeOverlay = ActiveOverlay.DRAWER },
-                        onDismiss = {
-                            activeOverlay = ActiveOverlay.NONE
-                            activeGroupId = null
-                        },
-                    )
-                }
-            }
-            ActiveOverlay.SETTINGS -> {
-                SettingsOverlay(
-                    state = state,
-                    backupStatusMessage = backupStatus,
-                    autoOrganizeStatusMessage = autoOrganizeStatus,
-                    scriptPadStatusMessage = scriptPadStatus,
-                    onSelectTheme = { viewModel.setTheme(it) },
-                    onSelectPalette = { viewModel.setPalette(it) },
-                    onSelectFontStyle = { viewModel.setFontStyle(it) },
-                    onSelectAlignment = { viewModel.setListAlignment(it) },
-                    onSelectTextScale = { viewModel.setTextScale(it) },
-                    onScanlineChange = { viewModel.setScanlineOpacity(it) },
-                    onToggle24h = { viewModel.setUse24hClock(it) },
-                    onToggleJpHeaders = { viewModel.setJpHeaders(it) },
-                    onSetMindfulDelay = { viewModel.setMindfulDelaySeconds(it) },
-                    onToggleAutoLaunch = { viewModel.setAutoLaunchSingleMatch(it) },
-                    onUpdateIntention = { viewModel.setDailyIntention(it) },
-                    onResetSwipeLeft = { viewModel.setSwipeLeftApp(null) },
-                    onResetSwipeRight = { viewModel.setSwipeRightApp(null) },
-                    onRenameGroup = { id, name -> viewModel.renameGroup(id, name) },
-                    onAutoOrganizeNew = { runAutoOrganize(overwriteExisting = false) },
-                    onAutoOrganizeResetAll = { runAutoOrganize(overwriteExisting = true) },
-                    onToggleScriptPadEnabled = { viewModel.setScriptPadEnabled(it) },
-                    onToggleScriptPadDrawOnHome = { viewModel.setScriptPadDrawOnHome(it) },
-                    onToggleScriptPadShowHints = { viewModel.setScriptPadShowHints(it) },
-                    onToggleScriptPadAudio = { viewModel.setScriptPadAudioEnabled(it) },
-                    onToggleScriptPadQuizMode = { viewModel.setScriptPadQuizMode(it) },
-                    onAutoBindMnemonicKana = { runAutoBindKana() },
-                    onClearKanaBinding = { componentKey -> viewModel.setKanaBinding(null, componentKey) },
-                    onUnhideApp = { viewModel.toggleHidden(it) },
-                    onExportBackup = { exportLauncher.launch("coldboot-launcher-backup.json") },
-                    onImportBackup = { importLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
-                    onDismiss = { activeOverlay = ActiveOverlay.NONE },
                 )
             }
         }
 
-        // App Edit Sheet (can appear over App Drawer)
+        // Animated Settings Overlay (fade + subtle slide)
+        AnimatedVisibility(
+            visible = activeOverlay == ActiveOverlay.SETTINGS,
+            enter = fadeIn(tween(180)) + slideInVertically(tween(200)) { it / 10 },
+            exit = fadeOut(tween(150)) + slideOutVertically(tween(160)) { it / 10 },
+        ) {
+            SettingsOverlay(
+                state = state,
+                backupStatusMessage = backupStatus,
+                autoOrganizeStatusMessage = autoOrganizeStatus,
+                scriptPadStatusMessage = scriptPadStatus,
+                onSelectTheme = { viewModel.setTheme(it) },
+                onSelectPalette = { viewModel.setPalette(it) },
+                onSelectFontStyle = { viewModel.setFontStyle(it) },
+                onSelectAlignment = { viewModel.setListAlignment(it) },
+                onSelectTextScale = { viewModel.setTextScale(it) },
+                onScanlineChange = { viewModel.setScanlineOpacity(it) },
+                onToggle24h = { viewModel.setUse24hClock(it) },
+                onToggleJpHeaders = { viewModel.setJpHeaders(it) },
+                onSetMindfulDelay = { viewModel.setMindfulDelaySeconds(it) },
+                onToggleAutoLaunch = { viewModel.setAutoLaunchSingleMatch(it) },
+                onUpdateIntention = { viewModel.setDailyIntention(it) },
+                onResetSwipeLeft = { viewModel.setSwipeLeftApp(null) },
+                onResetSwipeRight = { viewModel.setSwipeRightApp(null) },
+                onRenameGroup = { id, name -> viewModel.renameGroup(id, name) },
+                onAutoOrganizeNew = { runAutoOrganize(overwriteExisting = false) },
+                onAutoOrganizeResetAll = { runAutoOrganize(overwriteExisting = true) },
+                onToggleScriptPadEnabled = { viewModel.setScriptPadEnabled(it) },
+                onToggleScriptPadDrawOnHome = { viewModel.setScriptPadDrawOnHome(it) },
+                onToggleScriptPadShowHints = { viewModel.setScriptPadShowHints(it) },
+                onToggleScriptPadAudio = { viewModel.setScriptPadAudioEnabled(it) },
+                onToggleScriptPadQuizMode = { viewModel.setScriptPadQuizMode(it) },
+                onAutoBindMnemonicKana = { runAutoBindKana() },
+                onClearKanaBinding = { componentKey -> viewModel.setKanaBinding(null, componentKey) },
+                onUnhideApp = { viewModel.toggleHidden(it) },
+                onExportBackup = { exportLauncher.launch("coldboot-launcher-backup.json") },
+                onImportBackup = { importLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
+                onDismiss = { activeOverlay = ActiveOverlay.NONE },
+            )
+        }
+
+        // Animated App Edit Sheet
         val appBeingEdited = editingApp?.let { target ->
             state.allApps.firstOrNull { it.componentKey == target.componentKey } ?: target
         }
-        if (appBeingEdited != null) {
-            AppActionSheet(
-                app = appBeingEdited,
-                groups = state.groups,
-                isSwipeLeft = state.behavior.swipeLeftAppKey == appBeingEdited.componentKey,
-                isSwipeRight = state.behavior.swipeRightAppKey == appBeingEdited.componentKey,
-                assignedKana = state.kanaForApp(appBeingEdited.componentKey),
-                launchesToday = state.focusStats.launchesFor(appBeingEdited.componentKey),
-                onRename = { viewModel.setCustomLabel(appBeingEdited.componentKey, it) },
-                onTogglePin = { viewModel.togglePinned(appBeingEdited.componentKey) },
-                onToggleMindful = { viewModel.toggleMindful(appBeingEdited.componentKey) },
-                onAssignGroup = { viewModel.assignAppToGroup(appBeingEdited.componentKey, it) },
-                onAssignKana = { kana -> viewModel.setKanaBinding(kana, appBeingEdited.componentKey) },
-                onSetSwipeLeft = {
-                    val next = if (state.behavior.swipeLeftAppKey == appBeingEdited.componentKey) null else appBeingEdited.componentKey
-                    viewModel.setSwipeLeftApp(next)
-                },
-                onSetSwipeRight = {
-                    val next = if (state.behavior.swipeRightAppKey == appBeingEdited.componentKey) null else appBeingEdited.componentKey
-                    viewModel.setSwipeRightApp(next)
-                },
-                onToggleHide = { viewModel.toggleHidden(appBeingEdited.componentKey) },
-                onOpenAppInfo = { viewModel.openAppInfo(appBeingEdited) },
-                onRequestUninstall = { viewModel.requestUninstall(appBeingEdited) },
-                onDismiss = { editingApp = null },
-            )
+        AnimatedVisibility(
+            visible = appBeingEdited != null,
+            enter = fadeIn(tween(150)) + slideInVertically(tween(200)) { it / 4 },
+            exit = fadeOut(tween(140)) + slideOutVertically(tween(160)) { it / 4 },
+        ) {
+            if (appBeingEdited != null) {
+                AppActionSheet(
+                    app = appBeingEdited,
+                    groups = state.groups,
+                    isSwipeLeft = state.behavior.swipeLeftAppKey == appBeingEdited.componentKey,
+                    isSwipeRight = state.behavior.swipeRightAppKey == appBeingEdited.componentKey,
+                    assignedKana = state.kanaForApp(appBeingEdited.componentKey),
+                    launchesToday = state.focusStats.launchesFor(appBeingEdited.componentKey),
+                    onRename = { viewModel.setCustomLabel(appBeingEdited.componentKey, it) },
+                    onTogglePin = { viewModel.togglePinned(appBeingEdited.componentKey) },
+                    onToggleMindful = { viewModel.toggleMindful(appBeingEdited.componentKey) },
+                    onAssignGroup = { viewModel.assignAppToGroup(appBeingEdited.componentKey, it) },
+                    onAssignKana = { kana -> viewModel.setKanaBinding(kana, appBeingEdited.componentKey) },
+                    onSetSwipeLeft = {
+                        val next = if (state.behavior.swipeLeftAppKey == appBeingEdited.componentKey) null else appBeingEdited.componentKey
+                        viewModel.setSwipeLeftApp(next)
+                    },
+                    onSetSwipeRight = {
+                        val next = if (state.behavior.swipeRightAppKey == appBeingEdited.componentKey) null else appBeingEdited.componentKey
+                        viewModel.setSwipeRightApp(next)
+                    },
+                    onToggleHide = { viewModel.toggleHidden(appBeingEdited.componentKey) },
+                    onOpenAppInfo = { viewModel.openAppInfo(appBeingEdited) },
+                    onRequestUninstall = { viewModel.requestUninstall(appBeingEdited) },
+                    onDismiss = { editingApp = null },
+                )
+            }
         }
 
-        // Ideal Kana Stroke Reveal Overlay (with user-vs-ideal overlay, grade, mnemonic, audio)
+        // Animated Ideal Kana Stroke Reveal Overlay
         val reveal = pendingKanaReveal
-        if (reveal != null) {
-            IdealKanaRevealOverlay(
-                glyph = reveal.glyph,
-                targetApp = reveal.app,
-                userStrokes = reveal.userStrokes,
-                matchScore = reveal.matchScore,
-                practiceCount = (state.kanaPracticeCounts[reveal.glyph.char] ?: 1) - 1,
-                state = state,
-                onSpeak = { viewModel.speakKana(it) },
-                onTraceAgain = {
-                    pendingKanaReveal = null
-                    padTraceTarget = reveal.glyph
-                    activeOverlay = ActiveOverlay.SCRIPT_PAD
-                },
-                onLaunchNow = {
-                    pendingKanaReveal = null
-                    padTraceTarget = null
-                    activeOverlay = ActiveOverlay.NONE
-                    requestLaunch(reveal.app)
-                },
-                onCancel = {
-                    pendingKanaReveal = null
-                },
-            )
+        AnimatedVisibility(
+            visible = reveal != null,
+            enter = fadeIn(tween(160)) + scaleIn(tween(200), initialScale = 0.94f),
+            exit = fadeOut(tween(140)) + scaleOut(tween(150), targetScale = 0.95f),
+        ) {
+            if (reveal != null) {
+                IdealKanaRevealOverlay(
+                    glyph = reveal.glyph,
+                    targetApp = reveal.app,
+                    userStrokes = reveal.userStrokes,
+                    matchScore = reveal.matchScore,
+                    practiceCount = (state.kanaPracticeCounts[reveal.glyph.char] ?: 1) - 1,
+                    state = state,
+                    onSpeak = { viewModel.speakKana(it) },
+                    onTraceAgain = {
+                        pendingKanaReveal = null
+                        padTraceTarget = reveal.glyph
+                        activeOverlay = ActiveOverlay.SCRIPT_PAD
+                    },
+                    onLaunchNow = {
+                        pendingKanaReveal = null
+                        padTraceTarget = null
+                        activeOverlay = ActiveOverlay.NONE
+                        requestLaunch(reveal.app)
+                    },
+                    onCancel = {
+                        pendingKanaReveal = null
+                    },
+                )
+            }
         }
 
-        // Mindful Launch Delay Interlock (highest z-order)
+        // Animated Mindful Launch Delay Interlock (highest z-order)
         val mindfulTarget = pendingMindfulApp
-        if (mindfulTarget != null) {
-            MindfulPauseOverlay(
-                app = mindfulTarget,
-                state = state,
-                onConfirmLaunch = {
-                    pendingMindfulApp = null
-                    activeOverlay = ActiveOverlay.NONE
-                    activeGroupId = null
-                    viewModel.launchApp(mindfulTarget)
-                },
-                onCancel = {
-                    pendingMindfulApp = null
-                    viewModel.recordDistractionSaved()
-                },
-            )
+        AnimatedVisibility(
+            visible = mindfulTarget != null,
+            enter = fadeIn(tween(180)) + scaleIn(tween(200), initialScale = 0.96f),
+            exit = fadeOut(tween(150)),
+        ) {
+            if (mindfulTarget != null) {
+                MindfulPauseOverlay(
+                    app = mindfulTarget,
+                    state = state,
+                    onConfirmLaunch = {
+                        pendingMindfulApp = null
+                        activeOverlay = ActiveOverlay.NONE
+                        activeGroupId = null
+                        viewModel.launchApp(mindfulTarget)
+                    },
+                    onCancel = {
+                        pendingMindfulApp = null
+                        viewModel.recordDistractionSaved()
+                    },
+                )
+            }
         }
     }
 }
