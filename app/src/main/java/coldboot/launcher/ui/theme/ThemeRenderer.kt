@@ -15,6 +15,7 @@ data class ThemeActions(
     val onOpenClock: () -> Unit = {},
     val onOpenCalendar: () -> Unit = {},
     val onOpenBatterySettings: () -> Unit = {},
+    val onAutoOrganize: () -> Unit = {},
 )
 
 /**

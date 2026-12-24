@@ -135,6 +135,22 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     suspend fun importBackupJson(json: String): Result<Unit> = prefsStore.importBackupJson(json)
 
+    suspend fun autoOrganizeApps(overwriteExisting: Boolean): coldboot.launcher.data.AppCategorizer.AutoOrganizeResult {
+        val currentState = homeState.value
+        val existingAssignments = currentState.allApps
+            .mapNotNull { app -> app.groupId?.let { app.componentKey to it } }
+            .toMap()
+        val hints = appsRepo.collectClassificationHints(currentState.allApps)
+        val result = coldboot.launcher.data.AppCategorizer.autoOrganize(
+            apps = currentState.allApps,
+            existingAssignments = existingAssignments,
+            hintsByPackage = hints,
+            overwriteExisting = overwriteExisting,
+        )
+        prefsStore.replaceGroupAssignments(result.updatedAssignments)
+        return result
+    }
+
     fun toggleGroupExpanded(groupId: String) {
         expandedGroupIds.update { current ->
             if (groupId in current) current - groupId else current + groupId

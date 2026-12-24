@@ -102,6 +102,82 @@ class InstalledAppsRepository(
             .sortedBy { it.defaultLabel.lowercase() }
     }
 
+    /**
+     * Gathers offline OS ApplicationInfo.category and system intent capabilities
+     * (Dialer, SMS, Calendar, Email, Browser, Camera, Gallery, Music) for auto-categorization.
+     */
+    suspend fun collectClassificationHints(
+        apps: List<AppEntry>,
+    ): Map<String, AppClassificationHints> = withContext(Dispatchers.IO) {
+        val pm = context.packageManager
+        val intentGroupByPkg = mutableMapOf<String, String>()
+
+        fun tagPackagesForIntent(intent: Intent, groupId: String) {
+            val resolved = runCatching {
+                pm.queryIntentActivities(intent, 0)
+            }.getOrDefault(emptyList())
+            for (info in resolved) {
+                val pkg = info.activityInfo?.packageName ?: continue
+                if (pkg !in intentGroupByPkg) {
+                    intentGroupByPkg[pkg] = groupId
+                }
+            }
+        }
+
+        // Comms intents
+        tagPackagesForIntent(Intent(Intent.ACTION_DIAL), coldboot.launcher.model.AppGroup.GROUP_2_ID)
+        tagPackagesForIntent(
+            Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_MESSAGING),
+            coldboot.launcher.model.AppGroup.GROUP_2_ID,
+        )
+        tagPackagesForIntent(
+            Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_CONTACTS),
+            coldboot.launcher.model.AppGroup.GROUP_2_ID,
+        )
+
+        // Productivity intents
+        tagPackagesForIntent(
+            Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_CALENDAR),
+            coldboot.launcher.model.AppGroup.GROUP_1_ID,
+        )
+        tagPackagesForIntent(
+            Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_EMAIL),
+            coldboot.launcher.model.AppGroup.GROUP_1_ID,
+        )
+        tagPackagesForIntent(
+            Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_BROWSER),
+            coldboot.launcher.model.AppGroup.GROUP_1_ID,
+        )
+        tagPackagesForIntent(
+            Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_CALCULATOR),
+            coldboot.launcher.model.AppGroup.GROUP_1_ID,
+        )
+
+        // Media intents
+        tagPackagesForIntent(
+            Intent(android.provider.MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA),
+            coldboot.launcher.model.AppGroup.GROUP_3_ID,
+        )
+        tagPackagesForIntent(
+            Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_GALLERY),
+            coldboot.launcher.model.AppGroup.GROUP_3_ID,
+        )
+        tagPackagesForIntent(
+            Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_MUSIC),
+            coldboot.launcher.model.AppGroup.GROUP_3_ID,
+        )
+
+        apps.map { it.packageName }.distinct().associateWith { pkg ->
+            val osCat = runCatching {
+                pm.getApplicationInfo(pkg, 0).category
+            }.getOrDefault(android.content.pm.ApplicationInfo.CATEGORY_UNDEFINED)
+            AppClassificationHints(
+                osCategory = osCat,
+                intentCapabilityGroup = intentGroupByPkg[pkg],
+            )
+        }
+    }
+
     fun launch(app: AppEntry): Boolean {
         val user = app.userHandle ?: Process.myUserHandle()
         val launchedViaApi = runCatching {

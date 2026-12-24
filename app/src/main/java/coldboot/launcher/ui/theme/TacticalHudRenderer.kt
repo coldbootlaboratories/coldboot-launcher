@@ -217,14 +217,16 @@ object TacticalHudRenderer : ThemeRenderer {
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .border(1.dp, palette.primary)
-                                            .clickable { actions.onOpenDrawer() }
+                                            .background(palette.primaryDim)
+                                            .clickable { actions.onAutoOrganize() }
                                             .padding(vertical = 8.dp),
                                         contentAlignment = Alignment.Center,
                                     ) {
                                         Text(
-                                            text = "ASSIGN APPS",
-                                            color = palette.primary.copy(alpha = 0.75f),
+                                            text = "AUTO-SORT APPS",
+                                            color = palette.primary,
                                             fontFamily = FontFamily.Monospace,
+                                            fontWeight = FontWeight.Bold,
                                             fontSize = 12.sp,
                                         )
                                     }

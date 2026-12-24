@@ -67,6 +67,21 @@ fun ColdbootRoot(
     var editingApp by remember { mutableStateOf<AppEntry?>(null) }
     var pendingMindfulApp by remember { mutableStateOf<AppEntry?>(null) }
     var backupStatus by remember { mutableStateOf<String?>(null) }
+    var autoOrganizeStatus by remember { mutableStateOf<String?>(null) }
+
+    fun runAutoOrganize(overwriteExisting: Boolean) {
+        coroutineScope.launch {
+            val result = viewModel.autoOrganizeApps(overwriteExisting = overwriteExisting)
+            autoOrganizeStatus = if (result.newlyAssignedCount == 0 && !overwriteExisting) {
+                "All recognizable apps are already sorted."
+            } else {
+                val g1 = result.countsByGroup[coldboot.launcher.model.AppGroup.GROUP_1_ID] ?: 0
+                val g2 = result.countsByGroup[coldboot.launcher.model.AppGroup.GROUP_2_ID] ?: 0
+                val g3 = result.countsByGroup[coldboot.launcher.model.AppGroup.GROUP_3_ID] ?: 0
+                "Sorted ${result.newlyAssignedCount} apps ($g1 / $g2 / $g3 across 3 groups)."
+            }
+        }
+    }
 
     // Sync system status/nav bar icon contrast whenever light/dark surface changes
     val effectiveLightBars = state.themeId.isLightSurface &&
@@ -151,11 +166,13 @@ fun ColdbootRoot(
             onOpenDrawer = { activeOverlay = ActiveOverlay.DRAWER },
             onOpenSettings = {
                 backupStatus = null
+                autoOrganizeStatus = null
                 activeOverlay = ActiveOverlay.SETTINGS
             },
             onOpenClock = { viewModel.openClock() },
             onOpenCalendar = { viewModel.openCalendar() },
             onOpenBatterySettings = { viewModel.openBatterySettings() },
+            onAutoOrganize = { runAutoOrganize(overwriteExisting = false) },
         )
     }
 
@@ -242,6 +259,7 @@ fun ColdbootRoot(
                     modifier = Modifier
                         .clickable {
                             backupStatus = null
+                            autoOrganizeStatus = null
                             activeOverlay = ActiveOverlay.SETTINGS
                         }
                         .padding(horizontal = 8.dp, vertical = 4.dp),
@@ -279,6 +297,7 @@ fun ColdbootRoot(
                 SettingsOverlay(
                     state = state,
                     backupStatusMessage = backupStatus,
+                    autoOrganizeStatusMessage = autoOrganizeStatus,
                     onSelectTheme = { viewModel.setTheme(it) },
                     onSelectPalette = { viewModel.setPalette(it) },
                     onSelectFontStyle = { viewModel.setFontStyle(it) },
@@ -293,6 +312,8 @@ fun ColdbootRoot(
                     onResetSwipeLeft = { viewModel.setSwipeLeftApp(null) },
                     onResetSwipeRight = { viewModel.setSwipeRightApp(null) },
                     onRenameGroup = { id, name -> viewModel.renameGroup(id, name) },
+                    onAutoOrganizeNew = { runAutoOrganize(overwriteExisting = false) },
+                    onAutoOrganizeResetAll = { runAutoOrganize(overwriteExisting = true) },
                     onUnhideApp = { viewModel.toggleHidden(it) },
                     onExportBackup = { exportLauncher.launch("coldboot-launcher-backup.json") },
                     onImportBackup = { importLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },

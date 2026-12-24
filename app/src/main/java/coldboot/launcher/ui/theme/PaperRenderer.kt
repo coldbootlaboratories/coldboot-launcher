@@ -240,8 +240,25 @@ object PaperRenderer : ThemeRenderer {
 
                 if (activeGroups.isEmpty() && state.pinnedApps.isEmpty()) {
                     Spacer(modifier = Modifier.height(12.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .border(1.dp, PaperInk)
+                            .clickable { actions.onAutoOrganize() }
+                            .padding(vertical = 11.dp, horizontal = 14.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = "Auto-Organize Installed Apps",
+                            color = PaperInk,
+                            fontFamily = FontFamily.Serif,
+                            fontSize = (14f * scale).sp,
+                            fontWeight = FontWeight.Medium,
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        text = "Open Apps below (or swipe up) to pin your essential tools. Set a daily intention in Config.",
+                        text = "Or open Apps below (or swipe up) to pin your essential tools.",
                         color = PaperMuted,
                         fontFamily = FontFamily.Serif,
                         fontSize = (14f * scale).sp,
@@ -249,7 +266,7 @@ object PaperRenderer : ThemeRenderer {
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable { actions.onOpenDrawer() }
-                            .padding(vertical = 10.dp),
+                            .padding(vertical = 6.dp),
                     )
                 }
             }

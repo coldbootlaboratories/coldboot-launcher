@@ -138,6 +138,20 @@ object TerminalRenderer : ThemeRenderer {
                 }
             }
 
+            if (activeGroups.isEmpty()) {
+                Text(
+                    text = "$ auto-sort --groups",
+                    color = palette.secondary,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = (14f * scale).sp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { actions.onAutoOrganize() }
+                        .padding(vertical = 4.dp),
+                )
+            }
+
             // Pinned executables
             Text(
                 text = "coldboot@android:~$ ls ~/bin",

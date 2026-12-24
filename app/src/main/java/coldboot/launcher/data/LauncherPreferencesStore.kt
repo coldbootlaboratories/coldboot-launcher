@@ -312,6 +312,12 @@ class LauncherPreferencesStore(
         }
     }
 
+    suspend fun replaceGroupAssignments(assignments: Map<String, String>) {
+        context.coldbootDataStore.edit { prefs ->
+            prefs[Keys.GROUP_ASSIGNMENTS] = encodeMap(assignments)
+        }
+    }
+
     suspend fun renameGroup(groupId: String, name: String) {
         context.coldbootDataStore.edit { prefs ->
             val map = decodeMap(prefs[Keys.GROUP_NAMES].orEmpty()).toMutableMap()

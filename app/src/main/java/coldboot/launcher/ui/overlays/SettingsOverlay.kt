@@ -49,6 +49,7 @@ import coldboot.launcher.ui.theme.ThemePalettes
 fun SettingsOverlay(
     state: HomeState,
     backupStatusMessage: String?,
+    autoOrganizeStatusMessage: String?,
     onSelectTheme: (ThemeId) -> Unit,
     onSelectPalette: (PaletteId) -> Unit,
     onSelectFontStyle: (FontStyleId) -> Unit,
@@ -63,6 +64,8 @@ fun SettingsOverlay(
     onResetSwipeLeft: () -> Unit,
     onResetSwipeRight: () -> Unit,
     onRenameGroup: (String, String) -> Unit,
+    onAutoOrganizeNew: () -> Unit,
+    onAutoOrganizeResetAll: () -> Unit,
     onUnhideApp: (String) -> Unit,
     onExportBackup: () -> Unit,
     onImportBackup: () -> Unit,
@@ -450,6 +453,39 @@ fun SettingsOverlay(
                                 )
                             }
                         }
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        SelectableChip(
+                            label = "Auto-Sort Unassigned",
+                            selected = true,
+                            accent = palette.primary,
+                            accentDim = palette.primaryDim,
+                            modifier = Modifier.weight(1f),
+                            onClick = onAutoOrganizeNew,
+                        )
+                        SelectableChip(
+                            label = "Re-Sort All",
+                            selected = false,
+                            accent = palette.primary,
+                            accentDim = palette.primaryDim,
+                            modifier = Modifier.weight(1f),
+                            onClick = onAutoOrganizeResetAll,
+                        )
+                    }
+
+                    if (!autoOrganizeStatusMessage.isNullOrBlank()) {
+                        Text(
+                            text = autoOrganizeStatusMessage,
+                            color = palette.primary,
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 11.sp,
+                        )
                     }
                 }
             }

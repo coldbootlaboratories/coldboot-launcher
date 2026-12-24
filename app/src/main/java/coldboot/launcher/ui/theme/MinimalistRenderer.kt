@@ -237,11 +237,28 @@ object MinimalistRenderer : ThemeRenderer {
                     )
                 }
 
-                // First-run empty state hint
+                // First-run empty state hint + one-tap Auto-Organize
                 if (activeGroups.isEmpty() && state.pinnedApps.isEmpty()) {
                     Spacer(modifier = Modifier.height(12.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { actions.onAutoOrganize() }
+                            .background(Color.White.copy(alpha = 0.08f))
+                            .padding(vertical = 12.dp, horizontal = 14.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = "Auto-Organize Installed Apps",
+                            color = Color.White,
+                            fontFamily = fontFamily,
+                            fontSize = (14f * scale).sp,
+                            fontWeight = FontWeight.Medium,
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        text = "Swipe up or tap Apps to pin favorites, mark mindful apps, and assign groups.\nSwipe ← for ${state.swipeLeftApp?.displayLabel ?: "Camera"} · Swipe → for ${state.swipeRightApp?.displayLabel ?: "Phone"}",
+                        text = "Or swipe up to pin favorites and assign groups manually.\nSwipe ← for ${state.swipeLeftApp?.displayLabel ?: "Camera"} · Swipe → for ${state.swipeRightApp?.displayLabel ?: "Phone"}",
                         color = Color.White.copy(alpha = 0.45f),
                         fontFamily = fontFamily,
                         fontSize = (13f * scale).sp,
@@ -250,7 +267,7 @@ object MinimalistRenderer : ThemeRenderer {
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable { actions.onOpenDrawer() }
-                            .padding(vertical = 12.dp),
+                            .padding(vertical = 8.dp),
                     )
                 }
             }
