@@ -15,12 +15,29 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.dark(Color.BLACK),
-            navigationBarStyle = SystemBarStyle.dark(Color.BLACK),
-        )
+        applySystemBars(isLightSurface = false)
         setContent {
-            ColdbootRoot(viewModel = viewModel)
+            ColdbootRoot(
+                viewModel = viewModel,
+                onSystemBarAppearanceChanged = { isLight ->
+                    applySystemBars(isLightSurface = isLight)
+                },
+            )
+        }
+    }
+
+    private fun applySystemBars(isLightSurface: Boolean) {
+        if (isLightSurface) {
+            val paperBg = Color.rgb(0xF6, 0xF4, 0xEE)
+            enableEdgeToEdge(
+                statusBarStyle = SystemBarStyle.light(paperBg, paperBg),
+                navigationBarStyle = SystemBarStyle.light(paperBg, paperBg),
+            )
+        } else {
+            enableEdgeToEdge(
+                statusBarStyle = SystemBarStyle.dark(Color.BLACK),
+                navigationBarStyle = SystemBarStyle.dark(Color.BLACK),
+            )
         }
     }
 }

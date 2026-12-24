@@ -48,6 +48,7 @@ import coldboot.launcher.ui.theme.ThemePalettes
 @Composable
 fun SettingsOverlay(
     state: HomeState,
+    backupStatusMessage: String?,
     onSelectTheme: (ThemeId) -> Unit,
     onSelectPalette: (PaletteId) -> Unit,
     onSelectFontStyle: (FontStyleId) -> Unit,
@@ -58,10 +59,13 @@ fun SettingsOverlay(
     onToggleJpHeaders: (Boolean) -> Unit,
     onSetMindfulDelay: (Int) -> Unit,
     onToggleAutoLaunch: (Boolean) -> Unit,
+    onUpdateIntention: (String) -> Unit,
     onResetSwipeLeft: () -> Unit,
     onResetSwipeRight: () -> Unit,
     onRenameGroup: (String, String) -> Unit,
     onUnhideApp: (String) -> Unit,
+    onExportBackup: () -> Unit,
+    onImportBackup: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val palette = ThemePalettes.resolve(state.tokens.paletteId)
@@ -105,21 +109,66 @@ fun SettingsOverlay(
                 .verticalScroll(scrollState),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
-            // Theme picker (3 themes)
+            // Theme picker (4 themes in 2x2 grid)
             SettingsSection("Active Theme") {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    ThemeId.entries.forEach { theme ->
-                        val selected = state.themeId == theme
-                        SelectableChip(
-                            label = theme.displayName,
-                            selected = selected,
-                            accent = palette.primary,
-                            accentDim = palette.primaryDim,
-                            modifier = Modifier.weight(1f),
-                            onClick = { onSelectTheme(theme) },
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ThemeId.entries.chunked(2).forEach { rowThemes ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            rowThemes.forEach { theme ->
+                                SelectableChip(
+                                    label = theme.displayName,
+                                    selected = state.themeId == theme,
+                                    accent = palette.primary,
+                                    accentDim = palette.primaryDim,
+                                    modifier = Modifier.weight(1f),
+                                    onClick = { onSelectTheme(theme) },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Daily Focus Intention
+            SettingsSection("Daily Focus Intention") {
+                var intentionDraft by remember(state.behavior.dailyIntention) {
+                    mutableStateOf(state.behavior.dailyIntention)
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(8.dp))
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                    ) {
+                        if (intentionDraft.isEmpty()) {
+                            Text(
+                                text = "Optional 1-line focus motto (e.g., Ship v1 today)",
+                                color = Color.White.copy(alpha = 0.38f),
+                                fontSize = 13.sp,
+                            )
+                        }
+                        BasicTextField(
+                            value = intentionDraft,
+                            onValueChange = {
+                                intentionDraft = it
+                                onUpdateIntention(it)
+                            },
+                            singleLine = true,
+                            cursorBrush = SolidColor(palette.primary),
+                            textStyle = TextStyle(color = Color.White, fontSize = 14.sp),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    if (state.focusStats.distractionsSavedToday > 0) {
+                        Text(
+                            text = "Distractions paused today: ${state.focusStats.distractionsSavedToday}",
+                            color = palette.primary.copy(alpha = 0.85f),
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 11.sp,
                         )
                     }
                 }
@@ -345,7 +394,7 @@ fun SettingsOverlay(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
-                            Text("CRT Scanlines", color = Color.White, fontSize = 14.sp)
+                            Text("CRT Scanlines & Vignette", color = Color.White, fontSize = 14.sp)
                             Text(
                                 text = "${(state.tokens.scanlineOpacity * 100).toInt()}%",
                                 color = Color.White.copy(alpha = 0.7f),
@@ -439,6 +488,41 @@ fun SettingsOverlay(
                 }
             }
 
+            // Backup & Restore (JSON via SAF — zero storage permissions)
+            SettingsSection("Backup & Restore") {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        SelectableChip(
+                            label = "Export JSON",
+                            selected = false,
+                            accent = palette.primary,
+                            accentDim = palette.primaryDim,
+                            modifier = Modifier.weight(1f),
+                            onClick = onExportBackup,
+                        )
+                        SelectableChip(
+                            label = "Import JSON",
+                            selected = false,
+                            accent = palette.primary,
+                            accentDim = palette.primaryDim,
+                            modifier = Modifier.weight(1f),
+                            onClick = onImportBackup,
+                        )
+                    }
+                    if (!backupStatusMessage.isNullOrBlank()) {
+                        Text(
+                            text = backupStatusMessage,
+                            color = palette.primary,
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 11.sp,
+                        )
+                    }
+                }
+            }
+
             // Build metadata footer
             Column(
                 modifier = Modifier
@@ -489,7 +573,7 @@ private fun SelectableChip(
     ) {
         Text(
             text = label,
-            color = if (selected) Color.White else Color.White.copy(alpha = 0.7f),
+            color = if (selected) Color.White else Color.White.copy(alpha = 0.75f),
             fontSize = 12.sp,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             maxLines = 1,

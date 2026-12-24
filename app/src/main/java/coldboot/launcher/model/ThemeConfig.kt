@@ -1,9 +1,10 @@
 package coldboot.launcher.model
 
-enum class ThemeId(val storageKey: String, val displayName: String) {
+enum class ThemeId(val storageKey: String, val displayName: String, val isLightSurface: Boolean = false) {
     MINIMALIST("minimalist", "Minimalist"),
     TACTICAL_HUD("tactical-hud", "Tactical HUD"),
-    TERMINAL("terminal", "Terminal");
+    TERMINAL("terminal", "Terminal"),
+    PAPER("paper", "Paper", isLightSurface = true);
 
     companion object {
         fun fromKey(key: String?): ThemeId =
@@ -71,4 +72,13 @@ data class LauncherBehavior(
     val autoLaunchSingleMatch: Boolean = true,
     val swipeLeftAppKey: String? = null,
     val swipeRightAppKey: String? = null,
+    val dailyIntention: String = "",
 )
+
+data class DailyFocusStats(
+    val dateIso: String = "",
+    val distractionsSavedToday: Int = 0,
+    val launchesByAppKey: Map<String, Int> = emptyMap(),
+) {
+    fun launchesFor(componentKey: String): Int = launchesByAppKey[componentKey] ?: 0
+}

@@ -50,6 +50,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val pinned = hydratedApps
             .filter { it.isPinned && !it.isHidden }
             .sortedBy { it.displayLabel.lowercase() }
+        val recent = prefs.recentKeys
+            .mapNotNull { appByKey[it] }
+            .filterNot { it.isHidden }
         val hidden = hydratedApps
             .filter { it.isHidden }
             .sortedBy { it.displayLabel.lowercase() }
@@ -58,6 +61,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             themeId = prefs.themeId,
             tokens = prefs.tokens,
             behavior = prefs.behavior,
+            focusStats = prefs.focusStats,
             formattedTime = telemetry.formatTime(prefs.tokens.use24hClock),
             formattedDate = telemetry.formatDate(),
             batteryPercent = telemetry.batteryPercent,
@@ -65,6 +69,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             groups = groups,
             expandedGroupIds = expanded,
             pinnedApps = pinned,
+            recentApps = recent,
             allApps = hydratedApps,
             hiddenApps = hidden,
             swipeLeftApp = prefs.behavior.swipeLeftAppKey?.let { appByKey[it] },
@@ -77,13 +82,21 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     )
 
     fun launchApp(app: AppEntry) {
-        appsRepo.launch(app)
+        if (appsRepo.launch(app)) {
+            viewModelScope.launch {
+                prefsStore.recordAppLaunch(app.componentKey)
+            }
+        }
+    }
+
+    fun recordDistractionSaved() = viewModelScope.launch {
+        prefsStore.recordDistractionSaved()
     }
 
     fun triggerSwipeLeft() {
         val customApp = homeState.value.swipeLeftApp
         if (customApp != null) {
-            appsRepo.launch(customApp)
+            launchApp(customApp)
         } else {
             appsRepo.launchDefaultCamera()
         }
@@ -92,11 +105,35 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun triggerSwipeRight() {
         val customApp = homeState.value.swipeRightApp
         if (customApp != null) {
-            appsRepo.launch(customApp)
+            launchApp(customApp)
         } else {
             appsRepo.launchDefaultDialer()
         }
     }
+
+    fun openClock() {
+        appsRepo.openClock()
+    }
+
+    fun openCalendar() {
+        appsRepo.openCalendar()
+    }
+
+    fun openBatterySettings() {
+        appsRepo.openBatterySettings()
+    }
+
+    fun openAppInfo(app: AppEntry) {
+        appsRepo.openAppInfo(app.packageName)
+    }
+
+    fun requestUninstall(app: AppEntry) {
+        appsRepo.requestUninstall(app.packageName)
+    }
+
+    suspend fun exportBackupJson(): String = prefsStore.exportBackupJson()
+
+    suspend fun importBackupJson(json: String): Result<Unit> = prefsStore.importBackupJson(json)
 
     fun toggleGroupExpanded(groupId: String) {
         expandedGroupIds.update { current ->
@@ -142,6 +179,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun setAutoLaunchSingleMatch(enabled: Boolean) = viewModelScope.launch {
         prefsStore.setAutoLaunchSingleMatch(enabled)
+    }
+
+    fun setDailyIntention(intention: String) = viewModelScope.launch {
+        prefsStore.setDailyIntention(intention)
     }
 
     fun setSwipeLeftApp(componentKey: String?) = viewModelScope.launch {

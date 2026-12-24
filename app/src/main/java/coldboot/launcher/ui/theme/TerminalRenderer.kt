@@ -63,13 +63,23 @@ object TerminalRenderer : ThemeRenderer {
                     color = Color.White.copy(alpha = 0.88f),
                     fontFamily = FontFamily.Monospace,
                     fontSize = (12f * scale).sp,
+                    modifier = Modifier.clickable { actions.onOpenClock() },
                 )
                 Text(
-                    text = "BATT=${state.batteryPercent}%${if (state.isCharging) " [CHG]" else ""}  APPS=${state.allApps.count { !it.isHidden }}",
+                    text = "BATT=${state.batteryPercent}%${if (state.isCharging) " [CHG]" else ""}  APPS=${state.allApps.count { !it.isHidden }}  SAVED=${state.focusStats.distractionsSavedToday}",
                     color = palette.secondary.copy(alpha = 0.9f),
                     fontFamily = FontFamily.Monospace,
                     fontSize = (12f * scale).sp,
+                    modifier = Modifier.clickable { actions.onOpenBatterySettings() },
                 )
+                if (state.behavior.dailyIntention.isNotBlank()) {
+                    Text(
+                        text = "# ${state.behavior.dailyIntention}",
+                        color = Color.White.copy(alpha = 0.6f),
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = (12f * scale).sp,
+                    )
+                }
             }
 
             Box(

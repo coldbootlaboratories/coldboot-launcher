@@ -4,13 +4,21 @@ A local-only, subscription-free Android home-screen launcher (`minSdk 29` / Andr
 
 ## Features
 
-- **3 Pluggable Themes** sharing a single `HomeState`:
+- **4 Pluggable Themes** sharing a single immutable `HomeState`:
   - **Minimalist** — AMOLED black, circular battery/clock ring, collapsible app folders, pinned apps, plus customizable font style (`Sans`/`Mono`/`Serif`), text scale, and alignment.
-  - **Tactical HUD** — 3 chamfered polygonal cores bound to your 3 app groups, bus connector lines, live telemetry, 4 color palettes, Japanese/English headers, and CRT scanlines.
+  - **Tactical HUD** — 3 chamfered polygonal cores bound to your 3 app groups, bus connector lines, live telemetry, 4 color palettes, Japanese/English headers, and hardware-accelerated AGSL `RuntimeShader` CRT scanlines + vignette on Android 13+ (Canvas fallback on Android 10–12).
   - **Terminal** — Retro Unix/CLI aesthetic with expandable `~/groups/*` directories and `~/bin` executables.
-- **Mindful Launch Delay** — Mark distraction apps as Mindful (`◷`) to require a configurable 3s / 5s / 10s pause before opening.
-- **Swipe Gestures** — Swipe up for the A–Z app drawer, swipe left for Camera (or any custom app), swipe right for Phone (or any custom app).
-- **Auto-Launch Single Match** — Typing in the app drawer immediately launches the app once search narrows to 1 match.
+  - **Paper** — High-contrast daylight / e-ink Swiss editorial theme with automatic light status & navigation bar adaptation.
+- **Mindful Focus Tools (100% Local, Zero Extra Permissions):**
+  - Mark distraction apps as Mindful (`◷`) for a configurable 3s / 5s / 10s countdown pause.
+  - Tracks today’s local launch count per app and how many distractions you paused/aborted today.
+  - Optional 1-line **Daily Focus Intention** rendered cleanly across every theme.
+- **Fast Navigation & Daily-Driver Utilities:**
+  - Swipe up for the A–Z app drawer (with right-edge **alphabet fast-scrubber**, **Recently Launched** quick strip, IME Go, and **Auto-Launch Single Match**).
+  - Swipe left for Camera (or any custom app), swipe right for Phone (or any custom app).
+  - Tap the clock, date, or battery readout to jump straight to Alarms, Calendar, or Battery Settings.
+  - Long-press or tap `⋯` on any app to pin, rename, assign a group, toggle Mindful Delay, bind swipe shortcuts, open **App Info**, or **Uninstall**.
+- **JSON Backup & Restore** — Export/import your entire launcher config via Android’s Storage Access Framework with zero storage permissions.
 - **Zero Cloud / Zero Subscription** — Everything persists locally via Jetpack DataStore.
 
 ## Download Test APK (No PC Needed)

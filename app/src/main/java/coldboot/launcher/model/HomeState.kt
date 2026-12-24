@@ -7,6 +7,7 @@ data class HomeState(
     val themeId: ThemeId = ThemeId.MINIMALIST,
     val tokens: ThemeTokens = ThemeTokens(),
     val behavior: LauncherBehavior = LauncherBehavior(),
+    val focusStats: DailyFocusStats = DailyFocusStats(),
     val formattedTime: String = "00:00",
     val formattedDate: String = "",
     val batteryPercent: Int = 100,
@@ -14,6 +15,7 @@ data class HomeState(
     val groups: List<AppGroup> = emptyList(),
     val expandedGroupIds: Set<String> = emptySet(),
     val pinnedApps: List<AppEntry> = emptyList(),
+    val recentApps: List<AppEntry> = emptyList(),
     val allApps: List<AppEntry> = emptyList(),
     val hiddenApps: List<AppEntry> = emptyList(),
     val swipeLeftApp: AppEntry? = null,
@@ -21,8 +23,8 @@ data class HomeState(
 )
 
 /**
- * Pure state-derivation helpers so filtering, grouping, and search logic
- * are deterministic and directly unit-testable.
+ * Pure state-derivation helpers so filtering, grouping, alphabet indexing,
+ * and search logic are deterministic and directly unit-testable.
  */
 object HomeStateBuilder {
     fun buildGroups(
@@ -71,5 +73,31 @@ object HomeStateBuilder {
         if (!autoLaunchEnabled) return null
         if (query.trim().length < 2) return null
         return filteredApps.singleOrNull()
+    }
+
+    /**
+     * Maps each present starting letter ('A'..'Z' or '#') to the first index in a sorted app list.
+     */
+    fun buildAlphabetIndex(sortedApps: List<AppEntry>): Map<Char, Int> {
+        val index = linkedMapOf<Char, Int>()
+        sortedApps.forEachIndexed { i, app ->
+            val ch = app.displayLabel.trim().firstOrNull()?.uppercaseChar()
+            val bucket = if (ch != null && ch in 'A'..'Z') ch else '#'
+            if (bucket !in index) {
+                index[bucket] = i
+            }
+        }
+        return index
+    }
+
+    /**
+     * Prepends a launched app key to the recent list, keeping at most [maxItems] unique entries.
+     */
+    fun recordRecentKey(
+        currentKeys: List<String>,
+        launchedKey: String,
+        maxItems: Int = 4,
+    ): List<String> {
+        return (listOf(launchedKey) + currentKeys.filterNot { it == launchedKey }).take(maxItems)
     }
 }

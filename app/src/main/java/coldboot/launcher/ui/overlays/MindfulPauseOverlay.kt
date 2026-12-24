@@ -65,7 +65,7 @@ fun MindfulPauseOverlay(
     }
 
     val isUnlocked = remainingSeconds <= 0
-    val isTechTheme = state.themeId != ThemeId.MINIMALIST
+    val isTechTheme = state.themeId == ThemeId.TACTICAL_HUD || state.themeId == ThemeId.TERMINAL
     val palette = ThemePalettes.resolve(state.tokens.paletteId)
     val accent = if (isTechTheme) palette.primary else Color.White
     val fontFamily = if (isTechTheme) FontFamily.Monospace else FontFamily.Default
@@ -146,6 +146,7 @@ fun MindfulPauseOverlay(
                 )
             }
 
+            val opensToday = state.focusStats.launchesFor(app.componentKey)
             Text(
                 text = if (isTechTheme) {
                     "CONFIRM LAUNCH: ${app.displayLabel.uppercase()}"
@@ -158,6 +159,19 @@ fun MindfulPauseOverlay(
                 fontWeight = FontWeight.Medium,
                 textAlign = TextAlign.Center,
             )
+
+            if (opensToday > 0) {
+                Text(
+                    text = if (isTechTheme) {
+                        "SESSIONS_TODAY: $opensToday"
+                    } else {
+                        "Opened $opensToday ${if (opensToday == 1) "time" else "times"} today"
+                    },
+                    color = accent.copy(alpha = 0.72f),
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 12.sp,
+                )
+            }
 
             Spacer(modifier = Modifier.height(4.dp))
 

@@ -117,21 +117,28 @@ object TacticalHudRenderer : ThemeRenderer {
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 15.sp,
                                 letterSpacing = 1.sp,
+                                modifier = Modifier.clickable { actions.onOpenClock() },
                             )
                             Text(
                                 text = "PKG:COLDBOOT",
                                 color = palette.primary.copy(alpha = 0.85f),
                                 fontFamily = FontFamily.Monospace,
                                 fontSize = 11.sp,
+                                modifier = Modifier.clickable { actions.onOpenCalendar() },
                             )
                             Text(
                                 text = "BATT:${state.batteryPercent}%${if (state.isCharging) " CHG" else ""}",
                                 color = palette.primary.copy(alpha = 0.85f),
                                 fontFamily = FontFamily.Monospace,
                                 fontSize = 11.sp,
+                                modifier = Modifier.clickable { actions.onOpenBatterySettings() },
                             )
                             Text(
-                                text = "SDK:API_29+",
+                                text = if (state.focusStats.distractionsSavedToday > 0) {
+                                    "SAVED:${state.focusStats.distractionsSavedToday}_FOCUS"
+                                } else {
+                                    "SDK:API_29+"
+                                },
                                 color = palette.primary.copy(alpha = 0.85f),
                                 fontFamily = FontFamily.Monospace,
                                 fontSize = 11.sp,
@@ -369,11 +376,14 @@ object TacticalHudRenderer : ThemeRenderer {
                         }
 
                         Text(
-                            text = "COLDBOOT // LAUNCHER",
+                            text = state.behavior.dailyIntention.takeIf { it.isNotBlank() }?.uppercase()
+                                ?: "COLDBOOT // LAUNCHER",
                             color = palette.primary.copy(alpha = 0.85f),
                             fontFamily = FontFamily.Monospace,
                             fontSize = 11.sp,
-                            letterSpacing = 2.5.sp,
+                            letterSpacing = 2.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             textAlign = TextAlign.Center,
                             modifier = Modifier.fillMaxWidth(),
                         )
@@ -381,25 +391,11 @@ object TacticalHudRenderer : ThemeRenderer {
                 }
             }
 
-            // API 29+ CRT Scanline Overlay
-            val scanAlpha = state.tokens.scanlineOpacity.coerceIn(0f, 0.7f)
-            if (scanAlpha > 0.01f) {
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    val step = 4.dp.toPx()
-                    val lineHeight = 1.5.dp.toPx()
-                    var y = 0f
-                    val scanColor = Color.Black.copy(alpha = scanAlpha)
-                    while (y < size.height) {
-                        drawLine(
-                            color = scanColor,
-                            start = Offset(0f, y),
-                            end = Offset(size.width, y),
-                            strokeWidth = lineHeight,
-                        )
-                        y += step
-                    }
-                }
-            }
+            // Hardware-accelerated AGSL CRT Shader on API 33+, Canvas fallback on API 29-32
+            CrtEffectOverlay(
+                scanlineOpacity = state.tokens.scanlineOpacity,
+                modifier = Modifier.fillMaxSize(),
+            )
         }
     }
 }

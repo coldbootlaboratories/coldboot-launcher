@@ -12,6 +12,9 @@ data class ThemeActions(
     val onOpenGroupModal: (AppGroup) -> Unit,
     val onOpenDrawer: () -> Unit,
     val onOpenSettings: () -> Unit,
+    val onOpenClock: () -> Unit = {},
+    val onOpenCalendar: () -> Unit = {},
+    val onOpenBatterySettings: () -> Unit = {},
 )
 
 /**
@@ -33,6 +36,7 @@ object ThemeRegistry {
         ThemeId.MINIMALIST to MinimalistRenderer,
         ThemeId.TACTICAL_HUD to TacticalHudRenderer,
         ThemeId.TERMINAL to TerminalRenderer,
+        ThemeId.PAPER to PaperRenderer,
     )
 
     fun rendererFor(themeId: ThemeId): ThemeRenderer =

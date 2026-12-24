@@ -1,6 +1,8 @@
 package coldboot.launcher.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -15,14 +17,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -36,6 +41,9 @@ import coldboot.launcher.ui.overlays.MindfulPauseOverlay
 import coldboot.launcher.ui.overlays.SettingsOverlay
 import coldboot.launcher.ui.theme.ThemeActions
 import coldboot.launcher.ui.theme.ThemeRegistry
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.abs
 
 private enum class ActiveOverlay {
@@ -48,12 +56,64 @@ private enum class ActiveOverlay {
 @Composable
 fun ColdbootRoot(
     viewModel: LauncherViewModel,
+    onSystemBarAppearanceChanged: (isLightSurface: Boolean) -> Unit = {},
 ) {
     val state by viewModel.homeState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
+
     var activeOverlay by remember { mutableStateOf(ActiveOverlay.NONE) }
     var activeGroupId by remember { mutableStateOf<String?>(null) }
     var editingApp by remember { mutableStateOf<AppEntry?>(null) }
     var pendingMindfulApp by remember { mutableStateOf<AppEntry?>(null) }
+    var backupStatus by remember { mutableStateOf<String?>(null) }
+
+    // Sync system status/nav bar icon contrast whenever light/dark surface changes
+    val effectiveLightBars = state.themeId.isLightSurface &&
+        activeOverlay != ActiveOverlay.SETTINGS &&
+        activeOverlay != ActiveOverlay.GROUP_MODAL &&
+        pendingMindfulApp == null &&
+        editingApp == null
+    LaunchedEffect(effectiveLightBars) {
+        onSystemBarAppearanceChanged(effectiveLightBars)
+    }
+
+    // SAF JSON Backup Export & Import launchers (zero storage permissions needed)
+    val exportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        coroutineScope.launch {
+            val json = viewModel.exportBackupJson()
+            val ok = withContext(Dispatchers.IO) {
+                runCatching {
+                    context.contentResolver.openOutputStream(uri)?.use { out ->
+                        out.write(json.toByteArray(Charsets.UTF_8))
+                    } != null
+                }.getOrDefault(false)
+            }
+            backupStatus = if (ok) "Backup exported successfully." else "Failed to write backup file."
+        }
+    }
+
+    val importLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        coroutineScope.launch {
+            val text = withContext(Dispatchers.IO) {
+                runCatching {
+                    context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                }.getOrNull()
+            }
+            backupStatus = if (text == null) {
+                "Could not read selected file."
+            } else {
+                val res = viewModel.importBackupJson(text)
+                if (res.isSuccess) "Configuration restored." else "Invalid backup JSON."
+            }
+        }
+    }
 
     fun requestLaunch(app: AppEntry) {
         if (app.isMindful) {
@@ -68,7 +128,10 @@ fun ColdbootRoot(
     // Home screen should never finish on Back press; instead close any open overlay.
     BackHandler(enabled = true) {
         when {
-            pendingMindfulApp != null -> pendingMindfulApp = null
+            pendingMindfulApp != null -> {
+                pendingMindfulApp = null
+                viewModel.recordDistractionSaved()
+            }
             editingApp != null -> editingApp = null
             activeOverlay != ActiveOverlay.NONE -> {
                 activeOverlay = ActiveOverlay.NONE
@@ -86,16 +149,24 @@ fun ColdbootRoot(
                 activeOverlay = ActiveOverlay.GROUP_MODAL
             },
             onOpenDrawer = { activeOverlay = ActiveOverlay.DRAWER },
-            onOpenSettings = { activeOverlay = ActiveOverlay.SETTINGS },
+            onOpenSettings = {
+                backupStatus = null
+                activeOverlay = ActiveOverlay.SETTINGS
+            },
+            onOpenClock = { viewModel.openClock() },
+            onOpenCalendar = { viewModel.openCalendar() },
+            onOpenBatterySettings = { viewModel.openBatterySettings() },
         )
     }
 
     val renderer = ThemeRegistry.rendererFor(state.themeId)
+    val rootBg = if (state.themeId.isLightSurface) Color(0xFFF6F4EE) else Color.Black
+    val navFg = if (state.themeId.isLightSurface) Color(0xFF141413) else Color.White
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black),
+            .background(rootBg),
     ) {
         // Primary Home Surface + Gesture Layer + Bottom Quick Bar
         Column(
@@ -141,18 +212,22 @@ fun ColdbootRoot(
             }
 
             // Minimal non-intrusive bottom bar for Apps & Config
-            val navFont = if (state.themeId != ThemeId.MINIMALIST) FontFamily.Monospace else FontFamily.Default
+            val navFont = when (state.themeId) {
+                ThemeId.TACTICAL_HUD, ThemeId.TERMINAL -> FontFamily.Monospace
+                ThemeId.PAPER -> FontFamily.Serif
+                ThemeId.MINIMALIST -> FontFamily.Default
+            }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(Color.Black)
+                    .background(rootBg)
                     .padding(horizontal = 24.dp, vertical = 10.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     text = "Apps ↑",
-                    color = Color.White.copy(alpha = 0.6f),
+                    color = navFg.copy(alpha = 0.65f),
                     fontFamily = navFont,
                     fontSize = 13.sp,
                     modifier = Modifier
@@ -161,11 +236,14 @@ fun ColdbootRoot(
                 )
                 Text(
                     text = "Config",
-                    color = Color.White.copy(alpha = 0.6f),
+                    color = navFg.copy(alpha = 0.65f),
                     fontFamily = navFont,
                     fontSize = 13.sp,
                     modifier = Modifier
-                        .clickable { activeOverlay = ActiveOverlay.SETTINGS }
+                        .clickable {
+                            backupStatus = null
+                            activeOverlay = ActiveOverlay.SETTINGS
+                        }
                         .padding(horizontal = 8.dp, vertical = 4.dp),
                 )
             }
@@ -200,6 +278,7 @@ fun ColdbootRoot(
             ActiveOverlay.SETTINGS -> {
                 SettingsOverlay(
                     state = state,
+                    backupStatusMessage = backupStatus,
                     onSelectTheme = { viewModel.setTheme(it) },
                     onSelectPalette = { viewModel.setPalette(it) },
                     onSelectFontStyle = { viewModel.setFontStyle(it) },
@@ -210,10 +289,13 @@ fun ColdbootRoot(
                     onToggleJpHeaders = { viewModel.setJpHeaders(it) },
                     onSetMindfulDelay = { viewModel.setMindfulDelaySeconds(it) },
                     onToggleAutoLaunch = { viewModel.setAutoLaunchSingleMatch(it) },
+                    onUpdateIntention = { viewModel.setDailyIntention(it) },
                     onResetSwipeLeft = { viewModel.setSwipeLeftApp(null) },
                     onResetSwipeRight = { viewModel.setSwipeRightApp(null) },
                     onRenameGroup = { id, name -> viewModel.renameGroup(id, name) },
                     onUnhideApp = { viewModel.toggleHidden(it) },
+                    onExportBackup = { exportLauncher.launch("coldboot-launcher-backup.json") },
+                    onImportBackup = { importLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
                     onDismiss = { activeOverlay = ActiveOverlay.NONE },
                 )
             }
@@ -229,13 +311,22 @@ fun ColdbootRoot(
                 groups = state.groups,
                 isSwipeLeft = state.behavior.swipeLeftAppKey == appBeingEdited.componentKey,
                 isSwipeRight = state.behavior.swipeRightAppKey == appBeingEdited.componentKey,
+                launchesToday = state.focusStats.launchesFor(appBeingEdited.componentKey),
                 onRename = { viewModel.setCustomLabel(appBeingEdited.componentKey, it) },
                 onTogglePin = { viewModel.togglePinned(appBeingEdited.componentKey) },
                 onToggleMindful = { viewModel.toggleMindful(appBeingEdited.componentKey) },
                 onAssignGroup = { viewModel.assignAppToGroup(appBeingEdited.componentKey, it) },
-                onSetSwipeLeft = { viewModel.setSwipeLeftApp(appBeingEdited.componentKey) },
-                onSetSwipeRight = { viewModel.setSwipeRightApp(appBeingEdited.componentKey) },
+                onSetSwipeLeft = {
+                    val next = if (state.behavior.swipeLeftAppKey == appBeingEdited.componentKey) null else appBeingEdited.componentKey
+                    viewModel.setSwipeLeftApp(next)
+                },
+                onSetSwipeRight = {
+                    val next = if (state.behavior.swipeRightAppKey == appBeingEdited.componentKey) null else appBeingEdited.componentKey
+                    viewModel.setSwipeRightApp(next)
+                },
                 onToggleHide = { viewModel.toggleHidden(appBeingEdited.componentKey) },
+                onOpenAppInfo = { viewModel.openAppInfo(appBeingEdited) },
+                onRequestUninstall = { viewModel.requestUninstall(appBeingEdited) },
                 onDismiss = { editingApp = null },
             )
         }
@@ -254,6 +345,7 @@ fun ColdbootRoot(
                 },
                 onCancel = {
                     pendingMindfulApp = null
+                    viewModel.recordDistractionSaved()
                 },
             )
         }

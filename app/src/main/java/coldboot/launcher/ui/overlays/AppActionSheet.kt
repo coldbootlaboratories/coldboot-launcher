@@ -39,6 +39,7 @@ fun AppActionSheet(
     groups: List<AppGroup>,
     isSwipeLeft: Boolean,
     isSwipeRight: Boolean,
+    launchesToday: Int,
     onRename: (String?) -> Unit,
     onTogglePin: () -> Unit,
     onToggleMindful: () -> Unit,
@@ -46,6 +47,8 @@ fun AppActionSheet(
     onSetSwipeLeft: () -> Unit,
     onSetSwipeRight: () -> Unit,
     onToggleHide: () -> Unit,
+    onOpenAppInfo: () -> Unit,
+    onRequestUninstall: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     var labelDraft by remember(app.componentKey) { mutableStateOf(app.displayLabel) }
@@ -81,8 +84,11 @@ fun AppActionSheet(
                         fontWeight = FontWeight.SemiBold,
                     )
                     Text(
-                        text = app.packageName,
-                        color = Color.White.copy(alpha = 0.45f),
+                        text = buildString {
+                            append(app.packageName)
+                            if (launchesToday > 0) append(" · Opened ${launchesToday}× today")
+                        },
+                        color = Color.White.copy(alpha = 0.48f),
                         fontFamily = FontFamily.Monospace,
                         fontSize = 11.sp,
                     )
@@ -204,7 +210,7 @@ fun AppActionSheet(
                 )
             }
 
-            // Swipe shortcuts & Hide
+            // Swipe shortcuts
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -229,15 +235,39 @@ fun AppActionSheet(
                 )
             }
 
-            ActionPillButton(
-                text = if (app.isHidden) "Unhide App" else "Hide App",
-                highlighted = false,
+            // System actions: Hide, App Info, Uninstall
+            Row(
                 modifier = Modifier.fillMaxWidth(),
-                onClick = {
-                    onToggleHide()
-                    onDismiss()
-                },
-            )
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ActionPillButton(
+                    text = if (app.isHidden) "Unhide" else "Hide",
+                    highlighted = false,
+                    modifier = Modifier.weight(1f),
+                    onClick = {
+                        onToggleHide()
+                        onDismiss()
+                    },
+                )
+                ActionPillButton(
+                    text = "App Info",
+                    highlighted = false,
+                    modifier = Modifier.weight(1f),
+                    onClick = {
+                        onOpenAppInfo()
+                        onDismiss()
+                    },
+                )
+                ActionPillButton(
+                    text = "Uninstall",
+                    highlighted = false,
+                    modifier = Modifier.weight(1f),
+                    onClick = {
+                        onRequestUninstall()
+                        onDismiss()
+                    },
+                )
+            }
             Spacer(modifier = Modifier.height(2.dp))
         }
     }

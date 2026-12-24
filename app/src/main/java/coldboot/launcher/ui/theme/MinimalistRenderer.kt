@@ -112,6 +112,7 @@ object MinimalistRenderer : ThemeRenderer {
                         fontSize = (36f * scale).sp,
                         fontWeight = FontWeight.Light,
                         letterSpacing = (-0.5).sp,
+                        modifier = Modifier.clickable { actions.onOpenClock() },
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
@@ -120,11 +121,33 @@ object MinimalistRenderer : ThemeRenderer {
                         fontFamily = fontFamily,
                         fontSize = (12f * scale).sp,
                         fontWeight = FontWeight.Normal,
+                        modifier = Modifier.clickable { actions.onOpenCalendar() },
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(40.dp))
+            if (state.behavior.dailyIntention.isNotBlank()) {
+                Spacer(modifier = Modifier.height(14.dp))
+                Text(
+                    text = state.behavior.dailyIntention,
+                    color = Color.White.copy(alpha = 0.62f),
+                    fontFamily = fontFamily,
+                    fontSize = (13f * scale).sp,
+                    textAlign = TextAlign.Center,
+                )
+            }
+
+            if (state.focusStats.distractionsSavedToday > 0) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "${state.focusStats.distractionsSavedToday} distractions paused today",
+                    color = palette.primary.copy(alpha = 0.72f),
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 11.sp,
+                )
+            }
+
+            Spacer(modifier = Modifier.height(34.dp))
 
             // Collapsible App Groups
             Column(

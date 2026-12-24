@@ -11,7 +11,9 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import coldboot.launcher.model.AppGroup
+import coldboot.launcher.model.DailyFocusStats
 import coldboot.launcher.model.FontStyleId
+import coldboot.launcher.model.HomeStateBuilder
 import coldboot.launcher.model.LauncherBehavior
 import coldboot.launcher.model.ListAlignment
 import coldboot.launcher.model.PaletteId
@@ -19,7 +21,9 @@ import coldboot.launcher.model.TextScaleOption
 import coldboot.launcher.model.ThemeId
 import coldboot.launcher.model.ThemeTokens
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import java.time.LocalDate
 
 private val Context.coldbootDataStore: DataStore<Preferences> by preferencesDataStore(
     name = "coldboot_launcher_prefs",
@@ -29,6 +33,8 @@ data class PersistedLauncherPrefs(
     val themeId: ThemeId = ThemeId.MINIMALIST,
     val tokens: ThemeTokens = ThemeTokens(),
     val behavior: LauncherBehavior = LauncherBehavior(),
+    val focusStats: DailyFocusStats = DailyFocusStats(),
+    val recentKeys: List<String> = emptyList(),
     val pinnedKeys: Set<String> = emptySet(),
     val hiddenKeys: Set<String> = emptySet(),
     val mindfulKeys: Set<String> = emptySet(),
@@ -39,7 +45,8 @@ data class PersistedLauncherPrefs(
 
 /**
  * Local-only DataStore persistence for theme choices, typography, mindful delay,
- * swipe shortcuts, pinned/hidden apps, custom labels, and group assignments.
+ * local focus stats, recent apps, swipe shortcuts, pinned/hidden apps, custom labels,
+ * group assignments, and JSON backup/restore.
  */
 class LauncherPreferencesStore(
     private val context: Context,
@@ -58,6 +65,12 @@ class LauncherPreferencesStore(
         val AUTO_LAUNCH_SINGLE = booleanPreferencesKey("auto_launch_single")
         val SWIPE_LEFT_KEY = stringPreferencesKey("swipe_left_key")
         val SWIPE_RIGHT_KEY = stringPreferencesKey("swipe_right_key")
+        val DAILY_INTENTION = stringPreferencesKey("daily_intention")
+
+        val STATS_DATE_ISO = stringPreferencesKey("stats_date_iso")
+        val DISTRACTIONS_SAVED = intPreferencesKey("distractions_saved")
+        val LAUNCHES_BY_APP = stringSetPreferencesKey("launches_by_app")
+        val RECENT_KEYS = stringPreferencesKey("recent_keys")
 
         val PINNED_KEYS = stringSetPreferencesKey("pinned_keys")
         val HIDDEN_KEYS = stringSetPreferencesKey("hidden_keys")
@@ -68,7 +81,19 @@ class LauncherPreferencesStore(
     }
 
     val prefsFlow: Flow<PersistedLauncherPrefs> = context.coldbootDataStore.data.map { prefs ->
+        val todayIso = LocalDate.now().toString()
+        val storedDate = prefs[Keys.STATS_DATE_ISO]
+        val isToday = storedDate == todayIso
+
         val storedGroupNames = decodeMap(prefs[Keys.GROUP_NAMES].orEmpty())
+        val rawLaunches = if (isToday) {
+            decodeMap(prefs[Keys.LAUNCHES_BY_APP].orEmpty())
+                .mapNotNull { (k, v) -> v.toIntOrNull()?.let { k to it } }
+                .toMap()
+        } else {
+            emptyMap()
+        }
+
         PersistedLauncherPrefs(
             themeId = ThemeId.fromKey(prefs[Keys.THEME_ID]),
             tokens = ThemeTokens(
@@ -85,7 +110,17 @@ class LauncherPreferencesStore(
                 autoLaunchSingleMatch = prefs[Keys.AUTO_LAUNCH_SINGLE] ?: true,
                 swipeLeftAppKey = prefs[Keys.SWIPE_LEFT_KEY]?.takeIf { it.isNotBlank() },
                 swipeRightAppKey = prefs[Keys.SWIPE_RIGHT_KEY]?.takeIf { it.isNotBlank() },
+                dailyIntention = prefs[Keys.DAILY_INTENTION].orEmpty(),
             ),
+            focusStats = DailyFocusStats(
+                dateIso = todayIso,
+                distractionsSavedToday = if (isToday) (prefs[Keys.DISTRACTIONS_SAVED] ?: 0) else 0,
+                launchesByAppKey = rawLaunches,
+            ),
+            recentKeys = prefs[Keys.RECENT_KEYS]
+                ?.split(DELIMITER)
+                ?.filter { it.isNotBlank() }
+                .orEmpty(),
             pinnedKeys = prefs[Keys.PINNED_KEYS].orEmpty(),
             hiddenKeys = prefs[Keys.HIDDEN_KEYS].orEmpty(),
             mindfulKeys = prefs[Keys.MINDFUL_KEYS].orEmpty(),
@@ -93,6 +128,82 @@ class LauncherPreferencesStore(
             groupAssignments = decodeMap(prefs[Keys.GROUP_ASSIGNMENTS].orEmpty()),
             groupNames = AppGroup.DEFAULT_NAMES + storedGroupNames,
         )
+    }
+
+    suspend fun exportBackupJson(): String {
+        val current = prefsFlow.first()
+        return LauncherBackupCodec.encode(current)
+    }
+
+    suspend fun importBackupJson(json: String): Result<Unit> {
+        val decoded = LauncherBackupCodec.decode(json)
+        val restored = decoded.getOrElse { return Result.failure(it) }
+        context.coldbootDataStore.edit { prefs ->
+            prefs[Keys.THEME_ID] = restored.themeId.storageKey
+            prefs[Keys.PALETTE_ID] = restored.tokens.paletteId.storageKey
+            prefs[Keys.SCANLINE_OPACITY] = restored.tokens.scanlineOpacity
+            prefs[Keys.USE_24H_CLOCK] = restored.tokens.use24hClock
+            prefs[Keys.JP_HEADERS] = restored.tokens.jpHeaders
+            prefs[Keys.FONT_STYLE] = restored.tokens.fontStyle.storageKey
+            prefs[Keys.LIST_ALIGNMENT] = restored.tokens.listAlignment.storageKey
+            prefs[Keys.TEXT_SCALE] = restored.tokens.textScale.storageKey
+
+            prefs[Keys.MINDFUL_DELAY_SECONDS] = restored.behavior.mindfulDelaySeconds
+            prefs[Keys.AUTO_LAUNCH_SINGLE] = restored.behavior.autoLaunchSingleMatch
+            if (restored.behavior.swipeLeftAppKey.isNullOrBlank()) prefs.remove(Keys.SWIPE_LEFT_KEY)
+            else prefs[Keys.SWIPE_LEFT_KEY] = restored.behavior.swipeLeftAppKey
+            if (restored.behavior.swipeRightAppKey.isNullOrBlank()) prefs.remove(Keys.SWIPE_RIGHT_KEY)
+            else prefs[Keys.SWIPE_RIGHT_KEY] = restored.behavior.swipeRightAppKey
+            prefs[Keys.DAILY_INTENTION] = restored.behavior.dailyIntention
+
+            prefs[Keys.PINNED_KEYS] = restored.pinnedKeys
+            prefs[Keys.HIDDEN_KEYS] = restored.hiddenKeys
+            prefs[Keys.MINDFUL_KEYS] = restored.mindfulKeys
+            prefs[Keys.CUSTOM_LABELS] = encodeMap(restored.customLabels)
+            prefs[Keys.GROUP_ASSIGNMENTS] = encodeMap(restored.groupAssignments)
+            prefs[Keys.GROUP_NAMES] = encodeMap(restored.groupNames)
+        }
+        return Result.success(Unit)
+    }
+
+    suspend fun recordAppLaunch(componentKey: String) {
+        val todayIso = LocalDate.now().toString()
+        context.coldbootDataStore.edit { prefs ->
+            // Update recents
+            val existingRecent = prefs[Keys.RECENT_KEYS]
+                ?.split(DELIMITER)
+                ?.filter { it.isNotBlank() }
+                .orEmpty()
+            val updatedRecent = HomeStateBuilder.recordRecentKey(existingRecent, componentKey)
+            prefs[Keys.RECENT_KEYS] = updatedRecent.joinToString(DELIMITER)
+
+            // Update per-day launch counter
+            val isToday = prefs[Keys.STATS_DATE_ISO] == todayIso
+            val map = if (isToday) {
+                decodeMap(prefs[Keys.LAUNCHES_BY_APP].orEmpty()).toMutableMap()
+            } else {
+                prefs[Keys.STATS_DATE_ISO] = todayIso
+                prefs[Keys.DISTRACTIONS_SAVED] = 0
+                mutableMapOf()
+            }
+            val nextCount = (map[componentKey]?.toIntOrNull() ?: 0) + 1
+            map[componentKey] = nextCount.toString()
+            prefs[Keys.LAUNCHES_BY_APP] = encodeMap(map)
+        }
+    }
+
+    suspend fun recordDistractionSaved() {
+        val todayIso = LocalDate.now().toString()
+        context.coldbootDataStore.edit { prefs ->
+            val isToday = prefs[Keys.STATS_DATE_ISO] == todayIso
+            if (!isToday) {
+                prefs[Keys.STATS_DATE_ISO] = todayIso
+                prefs[Keys.LAUNCHES_BY_APP] = emptySet()
+                prefs[Keys.DISTRACTIONS_SAVED] = 1
+            } else {
+                prefs[Keys.DISTRACTIONS_SAVED] = (prefs[Keys.DISTRACTIONS_SAVED] ?: 0) + 1
+            }
+        }
     }
 
     suspend fun setTheme(themeId: ThemeId) {
@@ -133,6 +244,10 @@ class LauncherPreferencesStore(
 
     suspend fun setAutoLaunchSingleMatch(enabled: Boolean) {
         context.coldbootDataStore.edit { it[Keys.AUTO_LAUNCH_SINGLE] = enabled }
+    }
+
+    suspend fun setDailyIntention(intention: String) {
+        context.coldbootDataStore.edit { it[Keys.DAILY_INTENTION] = intention.trim().take(80) }
     }
 
     suspend fun setSwipeLeftApp(componentKey: String?) {
