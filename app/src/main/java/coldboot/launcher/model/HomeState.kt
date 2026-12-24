@@ -24,8 +24,17 @@ data class HomeState(
     val kanaBindings: Map<String, AppEntry> = emptyMap(),
     val kanaPracticeCounts: Map<String, Int> = emptyMap(),
 ) {
+    /** Apps in the Frequented category (stored in pinnedApps for seamless backward compatibility). */
+    val frequentedApps: List<AppEntry>
+        get() = pinnedApps
+
     fun kanaForApp(componentKey: String): String? =
         kanaBindings.entries.firstOrNull { it.value.componentKey == componentKey }?.key
+
+    fun resolvedGlyphFor(app: AppEntry): ScriptGlyph {
+        val byKey = kanaBindings.entries.associate { (kana, entry) -> entry.componentKey to kana }
+        return coldboot.launcher.data.HiraganaCatalog.resolveGlyphForApp(app, byKey)
+    }
 }
 
 /**

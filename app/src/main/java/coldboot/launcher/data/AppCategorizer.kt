@@ -103,6 +103,49 @@ object AppCategorizer {
         )
     }
 
+    /**
+     * Picks up to [limit] everyday apps (Comms, Camera, Browser, Media) to seed the Frequented
+     * section during first-run setup when the user hasn't picked any yet.
+     */
+    fun suggestFrequentedKeys(
+        apps: List<AppEntry>,
+        limit: Int = 5,
+    ): Set<String> {
+        val visible = apps.filterNot { it.isHidden }
+        val priorityPackages = listOf(
+            "com.google.android.apps.messaging",
+            "com.samsung.android.messaging",
+            "com.whatsapp",
+            "com.snapchat.android",
+            "com.instagram.android",
+            "com.discord",
+            "org.thoughtcrime.securesms",
+            "com.google.android.youtube",
+            "com.spotify.music",
+            "com.android.chrome",
+            "org.mozilla.firefox",
+            "com.google.android.GoogleCamera",
+            "com.sec.android.app.camera",
+            "com.android.camera2",
+            "com.google.android.dialer",
+            "com.samsung.android.dialer",
+            "com.google.android.gm",
+            "com.google.android.calendar",
+        )
+        val picked = linkedSetOf<String>()
+        for (pkg in priorityPackages) {
+            if (picked.size >= limit) break
+            val match = visible.firstOrNull { it.packageName.equals(pkg, ignoreCase = true) }
+            if (match != null) picked += match.componentKey
+        }
+        if (picked.size < limit) {
+            visible.forEach { app ->
+                if (picked.size < limit) picked += app.componentKey
+            }
+        }
+        return picked
+    }
+
     private val P = AppGroup.GROUP_1_ID // Productivity
     private val C = AppGroup.GROUP_2_ID // Comms
     private val M = AppGroup.GROUP_3_ID // Media

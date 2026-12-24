@@ -4,11 +4,10 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -19,6 +18,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -30,6 +30,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -63,35 +65,30 @@ object MinimalistRenderer : ThemeRenderer {
             ListAlignment.CENTER -> TextAlign.Center
             ListAlignment.END -> TextAlign.End
         }
-        val rowArrangement = when (state.tokens.listAlignment) {
-            ListAlignment.START -> Arrangement.SpaceBetween
-            ListAlignment.CENTER -> Arrangement.Center
-            ListAlignment.END -> Arrangement.End
-        }
 
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .background(Color.Black)
                 .verticalScroll(scrollState)
-                .padding(horizontal = 32.dp, vertical = 24.dp),
+                .padding(horizontal = 34.dp, vertical = 28.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(20.dp))
 
             // Circular Battery + Clock Ring
             Box(
-                modifier = Modifier.size(168.dp),
+                modifier = Modifier.size(164.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Canvas(modifier = Modifier.fillMaxSize()) {
-                    val strokeWidth = 2.5.dp.toPx()
+                    val strokeWidth = 2.dp.toPx()
                     val inset = strokeWidth / 2f
                     val arcSize = Size(size.width - strokeWidth, size.height - strokeWidth)
                     val topLeft = Offset(inset, inset)
 
                     drawArc(
-                        color = Color.White.copy(alpha = 0.14f),
+                        color = Color.White.copy(alpha = 0.12f),
                         startAngle = -90f,
                         sweepAngle = 360f,
                         useCenter = false,
@@ -123,44 +120,84 @@ object MinimalistRenderer : ThemeRenderer {
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
                         text = state.formattedDate,
-                        color = Color.White.copy(alpha = 0.62f),
+                        color = Color.White.copy(alpha = 0.55f),
                         fontFamily = fontFamily,
                         fontSize = (12f * scale).sp,
-                        fontWeight = FontWeight.Normal,
                         modifier = Modifier.clickable { actions.onOpenCalendar() },
                     )
                 }
             }
 
             if (state.behavior.dailyIntention.isNotBlank()) {
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(16.dp))
                 Text(
                     text = state.behavior.dailyIntention,
-                    color = Color.White.copy(alpha = 0.62f),
+                    color = Color.White.copy(alpha = 0.48f),
                     fontFamily = fontFamily,
-                    fontSize = (13f * scale).sp,
+                    fontSize = (12f * scale).sp,
                     textAlign = TextAlign.Center,
                 )
             }
 
-            if (state.focusStats.distractionsSavedToday > 0) {
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = "${state.focusStats.distractionsSavedToday} distractions paused today",
-                    color = palette.primary.copy(alpha = 0.72f),
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 11.sp,
-                )
-            }
+            Spacer(modifier = Modifier.height(44.dp))
 
-            Spacer(modifier = Modifier.height(34.dp))
+            val frequented = state.frequentedApps
+            val activeGroups = state.groups.filter { it.apps.isNotEmpty() }
 
-            // Collapsible App Groups
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                val activeGroups = state.groups.filter { it.apps.isNotEmpty() }
+                // Frequented Category (trace a symbol to open)
+                if (frequented.isNotEmpty()) {
+                    Text(
+                        text = "FREQUENTED",
+                        color = Color.White.copy(alpha = 0.36f),
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 10.sp,
+                        letterSpacing = 1.8.sp,
+                    )
+
+                    frequented.forEach { app ->
+                        val symbol = if (state.scriptPad.enabled) state.resolvedGlyphFor(app).char else null
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .combinedClickable(
+                                    onClick = { actions.onLaunchFrequentedApp(app) },
+                                    onLongClick = {
+                                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        actions.onEditApp(app)
+                                    },
+                                )
+                                .padding(vertical = 7.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = app.displayLabel,
+                                color = Color.White.copy(alpha = 0.94f),
+                                fontFamily = fontFamily,
+                                fontSize = (20f * scale).sp,
+                                fontWeight = FontWeight.Normal,
+                            )
+                            if (symbol != null) {
+                                Text(
+                                    text = symbol,
+                                    color = Color.White.copy(alpha = 0.36f),
+                                    fontSize = (16f * scale).sp,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Subtle divider between Frequented and collapsible folders
+                if (frequented.isNotEmpty() && activeGroups.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                }
+
+                // Clean Collapsible Folders
                 activeGroups.forEach { group ->
                     val expanded = group.id in state.expandedGroupIds
                     Column(modifier = Modifier.fillMaxWidth()) {
@@ -169,20 +206,20 @@ object MinimalistRenderer : ThemeRenderer {
                                 .fillMaxWidth()
                                 .clickable { actions.onToggleGroup(group.id) }
                                 .padding(vertical = 8.dp),
-                            horizontalArrangement = rowArrangement,
+                            horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
                                 text = group.name,
-                                color = Color.White.copy(alpha = 0.95f),
+                                color = Color.White.copy(alpha = 0.72f),
                                 fontFamily = fontFamily,
-                                fontSize = (20f * scale).sp,
+                                fontSize = (18f * scale).sp,
                                 fontWeight = FontWeight.Normal,
                             )
                             Text(
-                                text = if (expanded) " ⌃" else " ⌄",
-                                color = Color.White.copy(alpha = 0.55f),
-                                fontSize = (18f * scale).sp,
+                                text = if (expanded) "⌃" else "⌄",
+                                color = Color.White.copy(alpha = 0.38f),
+                                fontSize = (16f * scale).sp,
                             )
                         }
 
@@ -190,28 +227,22 @@ object MinimalistRenderer : ThemeRenderer {
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(
-                                        start = if (state.tokens.listAlignment == ListAlignment.START) 12.dp else 0.dp,
-                                        bottom = 6.dp,
-                                    )
+                                    .padding(start = 10.dp, bottom = 6.dp)
                                     .drawBehind {
-                                        if (state.tokens.listAlignment == ListAlignment.START) {
-                                            drawLine(
-                                                color = Color.White.copy(alpha = 0.16f),
-                                                start = Offset(0f, 0f),
-                                                end = Offset(0f, size.height),
-                                                strokeWidth = 1.dp.toPx(),
-                                            )
-                                        }
+                                        drawLine(
+                                            color = Color.White.copy(alpha = 0.14f),
+                                            start = Offset(0f, 0f),
+                                            end = Offset(0f, size.height),
+                                            strokeWidth = 1.dp.toPx(),
+                                        )
                                     }
-                                    .padding(start = if (state.tokens.listAlignment == ListAlignment.START) 14.dp else 0.dp),
+                                    .padding(start = 14.dp),
                                 verticalArrangement = Arrangement.spacedBy(2.dp),
                             ) {
                                 group.apps.forEach { app ->
-                                    val label = if (app.isMindful) "${app.displayLabel} ◷" else app.displayLabel
                                     Text(
-                                        text = label,
-                                        color = Color.White.copy(alpha = 0.78f),
+                                        text = app.displayLabel,
+                                        color = Color.White.copy(alpha = 0.72f),
                                         fontFamily = fontFamily,
                                         fontSize = (16f * scale).sp,
                                         textAlign = textAlign,
@@ -232,61 +263,24 @@ object MinimalistRenderer : ThemeRenderer {
                     }
                 }
 
-                // Pinned Favorite Apps
-                state.pinnedApps.forEach { app ->
-                    val label = if (app.isMindful) "${app.displayLabel} ◷" else app.displayLabel
-                    Text(
-                        text = label,
-                        color = Color.White.copy(alpha = 0.92f),
-                        fontFamily = fontFamily,
-                        fontSize = (20f * scale).sp,
-                        fontWeight = FontWeight.Normal,
-                        textAlign = textAlign,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .combinedClickable(
-                                onClick = { actions.onLaunchApp(app) },
-                                onLongClick = {
-                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    actions.onEditApp(app)
-                                },
-                            )
-                            .padding(vertical = 8.dp),
-                    )
-                }
-
-                // First-run empty state hint + one-tap Auto-Organize
-                if (activeGroups.isEmpty() && state.pinnedApps.isEmpty()) {
-                    Spacer(modifier = Modifier.height(12.dp))
+                // Single quiet setup CTA if Home is completely empty
+                if (frequented.isEmpty() && activeGroups.isEmpty()) {
+                    Spacer(modifier = Modifier.height(16.dp))
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(10.dp))
                             .clickable { actions.onAutoOrganize() }
-                            .background(Color.White.copy(alpha = 0.08f))
-                            .padding(vertical = 12.dp, horizontal = 14.dp),
+                            .padding(vertical = 13.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            text = "Auto-Organize Installed Apps",
-                            color = Color.White,
+                            text = "Auto-Organize Apps",
+                            color = Color.White.copy(alpha = 0.88f),
                             fontFamily = fontFamily,
-                            fontSize = (14f * scale).sp,
-                            fontWeight = FontWeight.Medium,
+                            fontSize = 14.sp,
                         )
                     }
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = "Or swipe up to pin favorites and assign groups manually.\nSwipe ← for ${state.swipeLeftApp?.displayLabel ?: "Camera"} · Swipe → for ${state.swipeRightApp?.displayLabel ?: "Phone"}",
-                        color = Color.White.copy(alpha = 0.45f),
-                        fontFamily = fontFamily,
-                        fontSize = (13f * scale).sp,
-                        lineHeight = (19f * scale).sp,
-                        textAlign = textAlign,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { actions.onOpenDrawer() }
-                            .padding(vertical = 8.dp),
-                    )
                 }
             }
         }

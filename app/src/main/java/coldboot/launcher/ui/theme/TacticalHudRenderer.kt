@@ -233,7 +233,8 @@ object TacticalHudRenderer : ThemeRenderer {
                                     textAlign = TextAlign.Center,
                                 )
 
-                                val quickSlots = g1.apps.take(2).ifEmpty { state.pinnedApps.take(2) }
+                                val quickSlots = state.frequentedApps.take(2).ifEmpty { g1.apps.take(2) }
+                                val isFrequentedSlots = state.frequentedApps.isNotEmpty()
                                 if (quickSlots.isEmpty()) {
                                     Box(
                                         modifier = Modifier
@@ -255,6 +256,11 @@ object TacticalHudRenderer : ThemeRenderer {
                                 } else {
                                     quickSlots.forEachIndexed { idx, app ->
                                         val isHighlighted = idx == 1
+                                        val kanaSuffix = if (isFrequentedSlots && state.scriptPad.enabled) {
+                                            "  [${state.resolvedGlyphFor(app).char}]"
+                                        } else {
+                                            ""
+                                        }
                                         Box(
                                             modifier = Modifier
                                                 .fillMaxWidth()
@@ -262,7 +268,13 @@ object TacticalHudRenderer : ThemeRenderer {
                                                 .background(if (isHighlighted) palette.secondary else Color.Black)
                                                 .drawStripes(enabled = isHighlighted)
                                                 .combinedClickable(
-                                                    onClick = { actions.onLaunchApp(app) },
+                                                    onClick = {
+                                                        if (isFrequentedSlots) {
+                                                            actions.onLaunchFrequentedApp(app)
+                                                        } else {
+                                                            actions.onLaunchApp(app)
+                                                        }
+                                                    },
                                                     onLongClick = {
                                                         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                                                         actions.onEditApp(app)
@@ -272,7 +284,7 @@ object TacticalHudRenderer : ThemeRenderer {
                                             contentAlignment = Alignment.Center,
                                         ) {
                                             Text(
-                                                text = app.displayLabel.uppercase(),
+                                                text = "${app.displayLabel.uppercase()}$kanaSuffix",
                                                 color = if (isHighlighted) palette.secondaryText else palette.primary,
                                                 fontFamily = FontFamily.Monospace,
                                                 fontWeight = FontWeight.Bold,

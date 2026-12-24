@@ -1,5 +1,6 @@
 package coldboot.launcher.ui.overlays
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -8,10 +9,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -35,33 +34,34 @@ import androidx.compose.ui.unit.sp
 import coldboot.launcher.data.HiraganaCatalog
 import coldboot.launcher.model.AppEntry
 import coldboot.launcher.model.AppGroup
+import coldboot.launcher.model.ScriptGlyph
 
+/**
+ * Clean, minimal bottom sheet for managing an app:
+ * - Toggle Frequented (with auto-assigned or customizable Hiragana trace symbol)
+ * - Assign Folder, Rename, Hide, App Info, Uninstall
+ */
 @Composable
 fun AppActionSheet(
     app: AppEntry,
     groups: List<AppGroup>,
-    isSwipeLeft: Boolean,
-    isSwipeRight: Boolean,
-    assignedKana: String?,
-    launchesToday: Int,
+    resolvedGlyph: ScriptGlyph,
     onRename: (String?) -> Unit,
-    onTogglePin: () -> Unit,
-    onToggleMindful: () -> Unit,
+    onToggleFrequented: () -> Unit,
     onAssignGroup: (String?) -> Unit,
     onAssignKana: (String?) -> Unit,
-    onSetSwipeLeft: () -> Unit,
-    onSetSwipeRight: () -> Unit,
     onToggleHide: () -> Unit,
     onOpenAppInfo: () -> Unit,
     onRequestUninstall: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     var labelDraft by remember(app.componentKey) { mutableStateOf(app.displayLabel) }
+    var showSymbolPicker by remember(app.componentKey) { mutableStateOf(false) }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.82f))
+            .background(Color.Black.copy(alpha = 0.78f))
             .clickable(onClick = onDismiss)
             .navigationBarsPadding()
             .padding(16.dp),
@@ -70,37 +70,27 @@ fun AppActionSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(Color(0xFF151518), RoundedCornerShape(18.dp))
-                .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(18.dp))
+                .background(Color(0xFF141416), RoundedCornerShape(20.dp))
+                .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(20.dp))
                 .clickable(enabled = false) {}
-                .padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
+            // Title Row
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Top,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = app.displayLabel,
-                        color = Color.White,
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    Text(
-                        text = buildString {
-                            append(app.packageName)
-                            if (launchesToday > 0) append(" · Opened ${launchesToday}× today")
-                        },
-                        color = Color.White.copy(alpha = 0.48f),
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 11.sp,
-                    )
-                }
+                Text(
+                    text = app.displayLabel,
+                    color = Color.White,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Medium,
+                )
                 Text(
                     text = "✕",
-                    color = Color.White.copy(alpha = 0.65f),
+                    color = Color.White.copy(alpha = 0.55f),
                     fontSize = 16.sp,
                     modifier = Modifier
                         .clickable(onClick = onDismiss)
@@ -108,66 +98,105 @@ fun AppActionSheet(
                 )
             }
 
-            // Custom display label
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            // Primary Action: Add / Remove from Frequented
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(
+                        if (app.isPinned) Color.White else Color.White.copy(alpha = 0.08f),
+                        RoundedCornerShape(12.dp),
+                    )
+                    .clickable {
+                        onToggleFrequented()
+                        onDismiss()
+                    }
+                    .padding(vertical = 13.dp),
+                contentAlignment = Alignment.Center,
+            ) {
                 Text(
-                    text = "Custom Label",
-                    color = Color.White.copy(alpha = 0.6f),
+                    text = if (app.isPinned) {
+                        "In Frequented (${resolvedGlyph.char})  ·  Remove"
+                    } else {
+                        "Add to Frequented (${resolvedGlyph.char})"
+                    },
+                    color = if (app.isPinned) Color.Black else Color.White,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                )
+            }
+
+            // Optional Symbol Picker (only expands when user taps "Change symbol")
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { showSymbolPicker = !showSymbolPicker }
+                    .padding(vertical = 2.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "Trace Symbol: ${resolvedGlyph.char} (${resolvedGlyph.romaji})",
+                    color = Color.White.copy(alpha = 0.72f),
+                    fontSize = 13.sp,
+                )
+                Text(
+                    text = if (showSymbolPicker) "Hide" else "Change",
+                    color = Color.White.copy(alpha = 0.48f),
                     fontSize = 12.sp,
                 )
+            }
+
+            AnimatedVisibility(visible = showSymbolPicker) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .border(1.dp, Color.White.copy(alpha = 0.2f), RoundedCornerShape(8.dp))
-                            .background(Color.Black, RoundedCornerShape(8.dp))
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                    ) {
-                        BasicTextField(
-                            value = labelDraft,
-                            onValueChange = { labelDraft = it },
-                            singleLine = true,
-                            cursorBrush = SolidColor(Color.White),
-                            textStyle = TextStyle(color = Color.White, fontSize = 14.sp),
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .background(Color.White, RoundedCornerShape(8.dp))
-                            .clickable {
-                                val trimmed = labelDraft.trim()
-                                onRename(if (trimmed == app.defaultLabel || trimmed.isEmpty()) null else trimmed)
-                                onDismiss()
-                            }
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
-                    ) {
-                        Text(
-                            text = "Save",
-                            color = Color.Black,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        )
+                    HiraganaCatalog.all.forEach { glyph ->
+                        val isSelected = resolvedGlyph.char == glyph.char
+                        Column(
+                            modifier = Modifier
+                                .border(
+                                    1.dp,
+                                    if (isSelected) Color.White else Color.White.copy(alpha = 0.14f),
+                                    RoundedCornerShape(8.dp),
+                                )
+                                .background(
+                                    if (isSelected) Color.White.copy(alpha = 0.18f) else Color.Black,
+                                    RoundedCornerShape(8.dp),
+                                )
+                                .clickable {
+                                    onAssignKana(glyph.char)
+                                    showSymbolPicker = false
+                                }
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Text(glyph.char, color = Color.White, fontSize = 16.sp)
+                            Text(
+                                glyph.romaji,
+                                color = Color.White.copy(alpha = 0.48f),
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 9.sp,
+                            )
+                        }
                     }
                 }
             }
 
-            // Group assignment
+            // Folder Assignment
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
-                    text = "Assign to Group / Core",
-                    color = Color.White.copy(alpha = 0.6f),
+                    text = "Folder",
+                    color = Color.White.copy(alpha = 0.48f),
                     fontSize = 12.sp,
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    GroupChip(
+                    SimpleChip(
                         label = "None",
                         selected = app.groupId == null,
                         modifier = Modifier.weight(1f),
@@ -177,7 +206,7 @@ fun AppActionSheet(
                         },
                     )
                     groups.forEach { group ->
-                        GroupChip(
+                        SimpleChip(
                             label = group.name,
                             selected = app.groupId == group.id,
                             modifier = Modifier.weight(1f),
@@ -190,161 +219,89 @@ fun AppActionSheet(
                 }
             }
 
-            // Hiragana drawing shortcut picker
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    text = if (assignedKana != null) "Hiragana Shortcut ($assignedKana)" else "Hiragana Drawing Shortcut",
-                    color = Color.White.copy(alpha = 0.6f),
-                    fontSize = 12.sp,
-                )
-                Row(
+            // Inline Rename
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        .weight(1f)
+                        .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(10.dp))
+                        .background(Color.Black, RoundedCornerShape(10.dp))
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .border(
-                                1.dp,
-                                if (assignedKana == null) Color.White else Color.White.copy(alpha = 0.16f),
-                                RoundedCornerShape(8.dp),
-                            )
-                            .background(
-                                if (assignedKana == null) Color.White.copy(alpha = 0.16f) else Color.Black,
-                                RoundedCornerShape(8.dp),
-                            )
-                            .clickable {
-                                onAssignKana(null)
-                                onDismiss()
-                            }
-                            .padding(horizontal = 10.dp, vertical = 7.dp),
-                    ) {
-                        Text("None", color = Color.White.copy(alpha = 0.8f), fontSize = 11.sp)
-                    }
-                    HiraganaCatalog.all.forEach { glyph ->
-                        val isSelected = assignedKana == glyph.char
-                        Box(
-                            modifier = Modifier
-                                .border(
-                                    1.dp,
-                                    if (isSelected) Color.White else Color.White.copy(alpha = 0.16f),
-                                    RoundedCornerShape(8.dp),
-                                )
-                                .background(
-                                    if (isSelected) Color.White.copy(alpha = 0.2f) else Color.Black,
-                                    RoundedCornerShape(8.dp),
-                                )
-                                .clickable {
-                                    onAssignKana(glyph.char)
-                                    onDismiss()
-                                }
-                                .padding(horizontal = 9.dp, vertical = 5.dp),
-                        ) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(glyph.char, color = Color.White, fontSize = 15.sp)
-                                Text(
-                                    glyph.romaji,
-                                    color = Color.White.copy(alpha = 0.5f),
-                                    fontFamily = FontFamily.Monospace,
-                                    fontSize = 9.sp,
-                                )
-                            }
-                        }
-                    }
+                    BasicTextField(
+                        value = labelDraft,
+                        onValueChange = { labelDraft = it },
+                        singleLine = true,
+                        cursorBrush = SolidColor(Color.White),
+                        textStyle = TextStyle(color = Color.White, fontSize = 14.sp),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
-            }
-
-            // Primary toggles: Pin & Mindful Delay
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                ActionPillButton(
-                    text = if (app.isPinned) "Unpin" else "Pin to Home",
-                    highlighted = app.isPinned,
-                    modifier = Modifier.weight(1f),
-                    onClick = {
-                        onTogglePin()
-                        onDismiss()
-                    },
-                )
-                ActionPillButton(
-                    text = if (app.isMindful) "◷ Mindful: ON" else "◷ Mindful Delay",
-                    highlighted = app.isMindful,
-                    modifier = Modifier.weight(1f),
-                    onClick = {
-                        onToggleMindful()
-                        onDismiss()
-                    },
+                Text(
+                    text = "Rename",
+                    color = Color.White.copy(alpha = 0.85f),
+                    fontSize = 13.sp,
+                    modifier = Modifier
+                        .clickable {
+                            val trimmed = labelDraft.trim()
+                            onRename(if (trimmed == app.defaultLabel || trimmed.isEmpty()) null else trimmed)
+                            onDismiss()
+                        }
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
                 )
             }
 
-            // Swipe shortcuts
+            // Quiet Footer Links: Hide · App Info · Uninstall
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 2.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                ActionPillButton(
-                    text = if (isSwipeLeft) "Swipe ← ✓" else "Set Swipe ←",
-                    highlighted = isSwipeLeft,
-                    modifier = Modifier.weight(1f),
-                    onClick = {
-                        onSetSwipeLeft()
-                        onDismiss()
-                    },
-                )
-                ActionPillButton(
-                    text = if (isSwipeRight) "Swipe → ✓" else "Set Swipe →",
-                    highlighted = isSwipeRight,
-                    modifier = Modifier.weight(1f),
-                    onClick = {
-                        onSetSwipeRight()
-                        onDismiss()
-                    },
-                )
-            }
-
-            // System actions: Hide, App Info, Uninstall
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                ActionPillButton(
+                Text(
                     text = if (app.isHidden) "Unhide" else "Hide",
-                    highlighted = false,
-                    modifier = Modifier.weight(1f),
-                    onClick = {
-                        onToggleHide()
-                        onDismiss()
-                    },
+                    color = Color.White.copy(alpha = 0.55f),
+                    fontSize = 13.sp,
+                    modifier = Modifier
+                        .clickable {
+                            onToggleHide()
+                            onDismiss()
+                        }
+                        .padding(vertical = 4.dp),
                 )
-                ActionPillButton(
+                Text(
                     text = "App Info",
-                    highlighted = false,
-                    modifier = Modifier.weight(1f),
-                    onClick = {
-                        onOpenAppInfo()
-                        onDismiss()
-                    },
+                    color = Color.White.copy(alpha = 0.55f),
+                    fontSize = 13.sp,
+                    modifier = Modifier
+                        .clickable {
+                            onOpenAppInfo()
+                            onDismiss()
+                        }
+                        .padding(vertical = 4.dp),
                 )
-                ActionPillButton(
+                Text(
                     text = "Uninstall",
-                    highlighted = false,
-                    modifier = Modifier.weight(1f),
-                    onClick = {
-                        onRequestUninstall()
-                        onDismiss()
-                    },
+                    color = Color.White.copy(alpha = 0.55f),
+                    fontSize = 13.sp,
+                    modifier = Modifier
+                        .clickable {
+                            onRequestUninstall()
+                            onDismiss()
+                        }
+                        .padding(vertical = 4.dp),
                 )
             }
-            Spacer(modifier = Modifier.height(2.dp))
         }
     }
 }
 
 @Composable
-private fun GroupChip(
+private fun SimpleChip(
     label: String,
     selected: Boolean,
     modifier: Modifier = Modifier,
@@ -353,13 +310,13 @@ private fun GroupChip(
     Box(
         modifier = modifier
             .border(
-                width = 1.dp,
-                color = if (selected) Color.White else Color.White.copy(alpha = 0.16f),
-                shape = RoundedCornerShape(8.dp),
+                1.dp,
+                if (selected) Color.White else Color.White.copy(alpha = 0.14f),
+                RoundedCornerShape(8.dp),
             )
             .background(
-                color = if (selected) Color.White.copy(alpha = 0.16f) else Color.Black,
-                shape = RoundedCornerShape(8.dp),
+                if (selected) Color.White.copy(alpha = 0.14f) else Color.Black,
+                RoundedCornerShape(8.dp),
             )
             .clickable(onClick = onClick)
             .padding(vertical = 8.dp, horizontal = 4.dp),
@@ -367,40 +324,9 @@ private fun GroupChip(
     ) {
         Text(
             text = label,
-            color = if (selected) Color.White else Color.White.copy(alpha = 0.65f),
+            color = if (selected) Color.White else Color.White.copy(alpha = 0.6f),
             fontSize = 11.sp,
             maxLines = 1,
-        )
-    }
-}
-
-@Composable
-private fun ActionPillButton(
-    text: String,
-    highlighted: Boolean,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit,
-) {
-    Box(
-        modifier = modifier
-            .border(
-                width = 1.dp,
-                color = if (highlighted) Color.White else Color.White.copy(alpha = 0.18f),
-                shape = RoundedCornerShape(10.dp),
-            )
-            .background(
-                color = if (highlighted) Color.White.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.06f),
-                shape = RoundedCornerShape(10.dp),
-            )
-            .clickable(onClick = onClick)
-            .padding(vertical = 10.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = text,
-            color = Color.White,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Medium,
         )
     }
 }

@@ -29,21 +29,18 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coldboot.launcher.model.HomeState
-import coldboot.launcher.model.ListAlignment
 import coldboot.launcher.model.ThemeId
 
 private val PaperBackground = Color(0xFFF6F4EE)
 private val PaperInk = Color(0xFF141413)
-private val PaperMuted = Color(0xFF5D5B55)
-private val PaperRule = Color(0xFFD9D4C7)
+private val PaperMuted = Color(0xFF6B6860)
+private val PaperRule = Color(0xFFDCD7CB)
 
 /**
- * 4th built-in theme: high-contrast daylight / e-ink Swiss editorial theme.
- * Optimized for outdoor legibility and calm, book-like reading ergonomics.
+ * Calm daylight / e-ink Swiss editorial theme with Frequented trace-to-open category.
  */
 object PaperRenderer : ThemeRenderer {
     override val id: ThemeId = ThemeId.PAPER
@@ -57,20 +54,14 @@ object PaperRenderer : ThemeRenderer {
         val scrollState = rememberScrollState()
         val haptics = LocalHapticFeedback.current
         val scale = state.tokens.textScale.factor
-        val textAlign = when (state.tokens.listAlignment) {
-            ListAlignment.START -> TextAlign.Start
-            ListAlignment.CENTER -> TextAlign.Center
-            ListAlignment.END -> TextAlign.End
-        }
 
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .background(PaperBackground)
                 .verticalScroll(scrollState)
-                .padding(horizontal = 28.dp, vertical = 22.dp),
+                .padding(horizontal = 30.dp, vertical = 26.dp),
         ) {
-            // Editorial Masthead: Time + Date + Battery rule
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -80,16 +71,11 @@ object PaperRenderer : ThemeRenderer {
                     text = state.formattedTime,
                     color = PaperInk,
                     fontFamily = FontFamily.Serif,
-                    fontSize = (46f * scale).sp,
-                    fontWeight = FontWeight.Normal,
+                    fontSize = (44f * scale).sp,
                     letterSpacing = (-1.2).sp,
                     modifier = Modifier.clickable { actions.onOpenClock() },
                 )
-
-                Column(
-                    horizontalAlignment = Alignment.End,
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
+                Column(horizontalAlignment = Alignment.End) {
                     Text(
                         text = state.formattedDate,
                         color = PaperMuted,
@@ -98,8 +84,8 @@ object PaperRenderer : ThemeRenderer {
                         modifier = Modifier.clickable { actions.onOpenCalendar() },
                     )
                     Text(
-                        text = "${state.batteryPercent}%${if (state.isCharging) " · CHG" else ""}",
-                        color = PaperInk,
+                        text = "${state.batteryPercent}%",
+                        color = PaperMuted,
                         fontFamily = FontFamily.Monospace,
                         fontSize = (11f * scale).sp,
                         modifier = Modifier.clickable { actions.onOpenBatterySettings() },
@@ -109,66 +95,88 @@ object PaperRenderer : ThemeRenderer {
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // Hairline Battery Progress Rule
             Canvas(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(2.dp),
+                    .height(1.5.dp),
             ) {
+                drawLine(PaperRule, Offset(0f, 0f), Offset(size.width, 0f), size.height)
                 drawLine(
-                    color = PaperRule,
-                    start = Offset(0f, size.height / 2f),
-                    end = Offset(size.width, size.height / 2f),
-                    strokeWidth = size.height,
-                )
-                drawLine(
-                    color = PaperInk,
-                    start = Offset(0f, size.height / 2f),
-                    end = Offset(size.width * (state.batteryPercent.coerceIn(0, 100) / 100f), size.height / 2f),
-                    strokeWidth = size.height,
+                    PaperInk,
+                    Offset(0f, 0f),
+                    Offset(size.width * (state.batteryPercent.coerceIn(0, 100) / 100f), 0f),
+                    size.height,
                 )
             }
 
-            // Daily Intention & Focus Counter
-            val intention = state.behavior.dailyIntention
-            if (intention.isNotBlank() || state.focusStats.distractionsSavedToday > 0) {
-                Spacer(modifier = Modifier.height(14.dp))
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    if (intention.isNotBlank()) {
-                        Text(
-                            text = "“$intention”",
-                            color = PaperInk.copy(alpha = 0.85f),
-                            fontFamily = FontFamily.Serif,
-                            fontStyle = FontStyle.Italic,
-                            fontSize = (14f * scale).sp,
-                        )
-                    }
-                    if (state.focusStats.distractionsSavedToday > 0) {
-                        Text(
-                            text = "${state.focusStats.distractionsSavedToday} mindful pauses honored today",
-                            color = PaperMuted,
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = (11f * scale).sp,
-                        )
-                    }
-                }
+            if (state.behavior.dailyIntention.isNotBlank()) {
+                Spacer(modifier = Modifier.height(12.dp))
+                Text(
+                    text = "“${state.behavior.dailyIntention}”",
+                    color = PaperMuted,
+                    fontFamily = FontFamily.Serif,
+                    fontStyle = FontStyle.Italic,
+                    fontSize = (13f * scale).sp,
+                )
             }
 
-            Spacer(modifier = Modifier.height(28.dp))
+            Spacer(modifier = Modifier.height(32.dp))
 
-            // Collapsible Groups
+            val frequented = state.frequentedApps
             val activeGroups = state.groups.filter { it.apps.isNotEmpty() }
+
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
+                if (frequented.isNotEmpty()) {
+                    Text(
+                        text = "FREQUENTED",
+                        color = PaperMuted,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 10.sp,
+                        letterSpacing = 1.8.sp,
+                    )
+                    frequented.forEach { app ->
+                        val symbol = if (state.scriptPad.enabled) state.resolvedGlyphFor(app).char else null
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .combinedClickable(
+                                    onClick = { actions.onLaunchFrequentedApp(app) },
+                                    onLongClick = {
+                                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        actions.onEditApp(app)
+                                    },
+                                )
+                                .padding(vertical = 8.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = app.displayLabel,
+                                color = PaperInk,
+                                fontFamily = FontFamily.Serif,
+                                fontSize = (20f * scale).sp,
+                            )
+                            if (symbol != null) {
+                                Text(
+                                    text = symbol,
+                                    color = PaperMuted.copy(alpha = 0.7f),
+                                    fontSize = (16f * scale).sp,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (frequented.isNotEmpty() && activeGroups.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(14.dp))
+                }
+
                 activeGroups.forEach { group ->
                     val expanded = group.id in state.expandedGroupIds
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .border(0.dp, Color.Transparent),
-                    ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -179,16 +187,16 @@ object PaperRenderer : ThemeRenderer {
                         ) {
                             Text(
                                 text = group.name,
-                                color = PaperInk,
+                                color = PaperInk.copy(alpha = 0.78f),
                                 fontFamily = FontFamily.Serif,
-                                fontSize = (20f * scale).sp,
+                                fontSize = (18f * scale).sp,
                                 fontWeight = FontWeight.Medium,
                             )
                             Text(
                                 text = if (expanded) "—" else "+",
                                 color = PaperMuted,
                                 fontFamily = FontFamily.Monospace,
-                                fontSize = (16f * scale).sp,
+                                fontSize = (15f * scale).sp,
                             )
                         }
 
@@ -196,17 +204,15 @@ object PaperRenderer : ThemeRenderer {
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(start = 16.dp, bottom = 8.dp),
+                                    .padding(start = 14.dp, bottom = 8.dp),
                                 verticalArrangement = Arrangement.spacedBy(2.dp),
                             ) {
                                 group.apps.forEach { app ->
-                                    val label = if (app.isMindful) "${app.displayLabel} ◷" else app.displayLabel
                                     Text(
-                                        text = label,
+                                        text = app.displayLabel,
                                         color = PaperMuted,
                                         fontFamily = FontFamily.Serif,
                                         fontSize = (16f * scale).sp,
-                                        textAlign = textAlign,
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .combinedClickable(
@@ -231,61 +237,23 @@ object PaperRenderer : ThemeRenderer {
                     }
                 }
 
-                // Pinned Favorite Apps
-                if (state.pinnedApps.isNotEmpty()) {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    state.pinnedApps.forEach { app ->
-                        val label = if (app.isMindful) "${app.displayLabel} ◷" else app.displayLabel
-                        Text(
-                            text = label,
-                            color = PaperInk,
-                            fontFamily = FontFamily.Serif,
-                            fontSize = (20f * scale).sp,
-                            textAlign = textAlign,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .combinedClickable(
-                                    onClick = { actions.onLaunchApp(app) },
-                                    onLongClick = {
-                                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        actions.onEditApp(app)
-                                    },
-                                )
-                                .padding(vertical = 8.dp),
-                        )
-                    }
-                }
-
-                if (activeGroups.isEmpty() && state.pinnedApps.isEmpty()) {
-                    Spacer(modifier = Modifier.height(12.dp))
+                if (frequented.isEmpty() && activeGroups.isEmpty()) {
+                    Spacer(modifier = Modifier.height(16.dp))
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .border(1.dp, PaperInk)
                             .clickable { actions.onAutoOrganize() }
-                            .padding(vertical = 11.dp, horizontal = 14.dp),
+                            .padding(vertical = 12.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            text = "Auto-Organize Installed Apps",
+                            text = "Auto-Organize Apps",
                             color = PaperInk,
                             fontFamily = FontFamily.Serif,
-                            fontSize = (14f * scale).sp,
-                            fontWeight = FontWeight.Medium,
+                            fontSize = 14.sp,
                         )
                     }
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = "Or open Apps below (or swipe up) to pin your essential tools.",
-                        color = PaperMuted,
-                        fontFamily = FontFamily.Serif,
-                        fontSize = (14f * scale).sp,
-                        lineHeight = (21f * scale).sp,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { actions.onOpenDrawer() }
-                            .padding(vertical = 6.dp),
-                    )
                 }
             }
         }

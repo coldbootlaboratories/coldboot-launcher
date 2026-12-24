@@ -485,6 +485,27 @@ object HiraganaCatalog {
     fun findByChar(char: String): ScriptGlyph? = byChar[char]
 
     /**
+     * Resolves the Hiragana symbol for an app: uses the user's explicit binding if set,
+     * otherwise deterministically picks a phonetic match (e.g. Camera -> か, Messages -> め)
+     * so every Frequented app immediately has a sensible symbol to trace.
+     */
+    fun resolveGlyphForApp(
+        app: AppEntry,
+        explicitKanaByAppKey: Map<String, String>,
+    ): ScriptGlyph {
+        explicitKanaByAppKey[app.componentKey]?.let { ch ->
+            byChar[ch]?.let { return it }
+        }
+        val mnemonic = mnemonicCandidatesFor(app.displayLabel)
+            .firstOrNull { byChar.containsKey(it) }
+        if (mnemonic != null) {
+            byChar[mnemonic]?.let { return it }
+        }
+        val idx = (app.packageName.hashCode() and Int.MAX_VALUE) % all.size
+        return all[idx]
+    }
+
+    /**
      * Suggests mnemonic Hiragana bindings for visible apps based on their starting sound
      * (e.g., Camera -> か, Messages -> め, Spotify -> す, Obsidian -> お, YouTube -> ゆ).
      * Never overwrites existing user bindings.

@@ -8,6 +8,7 @@ import coldboot.launcher.model.ThemeId
 
 data class ThemeActions(
     val onLaunchApp: (AppEntry) -> Unit,
+    val onLaunchFrequentedApp: (AppEntry) -> Unit = onLaunchApp,
     val onToggleGroup: (String) -> Unit,
     val onOpenGroupModal: (AppGroup) -> Unit,
     val onOpenDrawer: () -> Unit,

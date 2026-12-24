@@ -157,6 +157,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             overwriteExisting = overwriteExisting,
         )
         prefsStore.replaceGroupAssignments(result.updatedAssignments)
+        if (currentState.pinnedApps.isEmpty()) {
+            val suggestedFrequented = coldboot.launcher.data.AppCategorizer.suggestFrequentedKeys(currentState.allApps)
+            prefsStore.seedPinnedIfEmpty(suggestedFrequented)
+        }
         return result
     }
 

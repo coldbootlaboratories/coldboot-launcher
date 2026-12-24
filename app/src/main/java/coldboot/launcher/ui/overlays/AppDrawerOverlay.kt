@@ -2,10 +2,8 @@ package coldboot.launcher.ui.overlays
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,14 +13,13 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -38,6 +35,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -61,19 +60,20 @@ fun AppDrawerOverlay(
 ) {
     var query by remember { mutableStateOf("") }
     val isLight = state.themeId.isLightSurface
-    val isTechTheme = state.themeId == ThemeId.TACTICAL_HUD || state.themeId == ThemeId.TERMINAL
+    val isTech = state.themeId == ThemeId.TACTICAL_HUD || state.themeId == ThemeId.TERMINAL
     val palette = ThemePalettes.resolve(state.tokens.paletteId)
+    val haptics = LocalHapticFeedback.current
 
     val bgColor = if (isLight) Color(0xFFF6F4EE) else Color.Black
     val fgColor = if (isLight) Color(0xFF141413) else Color.White
     val accent = when {
         isLight -> Color(0xFF141413)
-        isTechTheme -> palette.primary
+        isTech -> palette.primary
         else -> Color.White
     }
     val fontFamily = when {
         state.themeId == ThemeId.PAPER -> FontFamily.Serif
-        isTechTheme -> FontFamily.Monospace
+        isTech -> FontFamily.Monospace
         else -> FontFamily.Default
     }
 
@@ -87,7 +87,6 @@ fun AppDrawerOverlay(
     val listState = rememberLazyListState()
     val coroutineScope = rememberCoroutineScope()
 
-    // Power-user auto-launch when search narrows down to a single app
     val autoLaunchTarget = remember(filteredApps, query, state.behavior.autoLaunchSingleMatch) {
         HomeStateBuilder.resolveAutoLaunchTarget(
             filteredApps = filteredApps,
@@ -106,117 +105,66 @@ fun AppDrawerOverlay(
             .fillMaxSize()
             .background(bgColor)
             .statusBarsPadding()
-            .padding(start = 20.dp, end = 12.dp, top = 14.dp, bottom = 14.dp),
+            .navigationBarsPadding()
+            .padding(start = 26.dp, end = 12.dp, top = 18.dp, bottom = 14.dp),
     ) {
+        // Minimal search bar + close icon in a single quiet row
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(end = 8.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
+                .padding(end = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
         ) {
+            Box(modifier = Modifier.weight(1f)) {
+                if (query.isEmpty()) {
+                    Text(
+                        text = "Search apps…",
+                        color = fgColor.copy(alpha = 0.36f),
+                        fontFamily = fontFamily,
+                        fontSize = 18.sp,
+                    )
+                }
+                BasicTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    singleLine = true,
+                    cursorBrush = SolidColor(accent),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
+                    keyboardActions = KeyboardActions(
+                        onGo = { filteredApps.firstOrNull()?.let { onLaunchApp(it) } },
+                    ),
+                    textStyle = TextStyle(
+                        color = fgColor,
+                        fontFamily = fontFamily,
+                        fontSize = 18.sp,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+
             Text(
-                text = if (isTechTheme) "SYS // ALL INSTALLED APPS" else "All Apps",
-                color = accent.copy(alpha = 0.8f),
+                text = if (query.isNotEmpty()) "Clear" else "✕",
+                color = fgColor.copy(alpha = 0.55f),
                 fontFamily = fontFamily,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold,
-                letterSpacing = if (isTechTheme) 1.5.sp else 0.sp,
-            )
-            Text(
-                text = "Close ✕",
-                color = fgColor.copy(alpha = 0.7f),
-                fontFamily = fontFamily,
-                fontSize = 13.sp,
+                fontSize = if (query.isNotEmpty()) 13.sp else 18.sp,
                 modifier = Modifier
-                    .clickable(onClick = onDismiss)
+                    .clickable {
+                        if (query.isNotEmpty()) query = "" else onDismiss()
+                    }
                     .padding(horizontal = 8.dp, vertical = 4.dp),
             )
         }
 
-        Spacer(modifier = Modifier.height(12.dp))
-
-        // Search input with IME Go to launch first result
+        Spacer(modifier = Modifier.height(10.dp))
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(end = 8.dp)
-                .border(
-                    width = 1.dp,
-                    color = accent.copy(alpha = if (isTechTheme) 0.7f else 0.25f),
-                    shape = RoundedCornerShape(if (isTechTheme) 2.dp else 10.dp),
-                )
-                .background(
-                    fgColor.copy(alpha = 0.05f),
-                    RoundedCornerShape(if (isTechTheme) 2.dp else 10.dp),
-                )
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-        ) {
-            if (query.isEmpty()) {
-                Text(
-                    text = if (isTechTheme) "FILTER_QUERY..." else "Search apps...",
-                    color = fgColor.copy(alpha = 0.4f),
-                    fontFamily = fontFamily,
-                    fontSize = 15.sp,
-                )
-            }
-            BasicTextField(
-                value = query,
-                onValueChange = { query = it },
-                singleLine = true,
-                cursorBrush = SolidColor(accent),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
-                keyboardActions = KeyboardActions(
-                    onGo = {
-                        filteredApps.firstOrNull()?.let { onLaunchApp(it) }
-                    },
-                ),
-                textStyle = TextStyle(
-                    color = fgColor,
-                    fontFamily = fontFamily,
-                    fontSize = 15.sp,
-                ),
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-
-        // Recently Launched quick strip (shown when search is empty)
-        if (query.isBlank() && state.recentApps.isNotEmpty()) {
-            Spacer(modifier = Modifier.height(10.dp))
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(end = 8.dp)
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                state.recentApps.forEach { app ->
-                    Box(
-                        modifier = Modifier
-                            .border(
-                                width = 1.dp,
-                                color = accent.copy(alpha = 0.28f),
-                                shape = RoundedCornerShape(if (isTechTheme) 2.dp else 16.dp),
-                            )
-                            .background(
-                                color = fgColor.copy(alpha = 0.05f),
-                                shape = RoundedCornerShape(if (isTechTheme) 2.dp else 16.dp),
-                            )
-                            .clickable { onLaunchApp(app) }
-                            .padding(horizontal = 12.dp, vertical = 6.dp),
-                    ) {
-                        Text(
-                            text = if (isTechTheme) app.displayLabel.uppercase() else app.displayLabel,
-                            color = fgColor.copy(alpha = 0.85f),
-                            fontFamily = fontFamily,
-                            fontSize = 12.sp,
-                        )
-                    }
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(10.dp))
+                .padding(end = 10.dp)
+                .height(0.75.dp)
+                .background(fgColor.copy(alpha = 0.12f)),
+        )
+        Spacer(modifier = Modifier.height(8.dp))
 
         if (filteredApps.isEmpty()) {
             Box(
@@ -227,7 +175,7 @@ fun AppDrawerOverlay(
             ) {
                 Text(
                     text = "No matching apps",
-                    color = fgColor.copy(alpha = 0.45f),
+                    color = fgColor.copy(alpha = 0.4f),
                     fontFamily = fontFamily,
                     fontSize = 14.sp,
                 )
@@ -246,56 +194,49 @@ fun AppDrawerOverlay(
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     items(filteredApps, key = { it.componentKey }) { app ->
+                        val frequentedSymbol = if (app.isPinned && state.scriptPad.enabled) {
+                            state.resolvedGlyphFor(app).char
+                        } else {
+                            null
+                        }
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .combinedClickable(
                                     onClick = { onLaunchApp(app) },
-                                    onLongClick = { onEditApp(app) },
+                                    onLongClick = {
+                                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        onEditApp(app)
+                                    },
                                 )
-                                .padding(vertical = 10.dp, horizontal = 4.dp),
+                                .padding(vertical = 11.dp, horizontal = 2.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            val boundKana = state.kanaForApp(app.componentKey)
-                            Row(
-                                modifier = Modifier.weight(1f),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                Text(
-                                    text = if (isTechTheme) app.displayLabel.uppercase() else app.displayLabel,
-                                    color = fgColor.copy(alpha = 0.92f),
-                                    fontFamily = fontFamily,
-                                    fontSize = 17.sp,
-                                )
-                                if (app.isPinned) {
-                                    BadgePill("PIN", accent, fgColor)
-                                }
-                                if (boundKana != null) {
-                                    BadgePill(boundKana, accent, fgColor)
-                                }
-                                if (app.isMindful) {
-                                    BadgePill("◷", if (isLight) fgColor else palette.secondary, fgColor)
-                                }
-                            }
                             Text(
-                                text = "⋯",
-                                color = fgColor.copy(alpha = 0.55f),
+                                text = if (isTech) app.displayLabel.uppercase() else app.displayLabel,
+                                color = fgColor.copy(alpha = 0.9f),
+                                fontFamily = fontFamily,
                                 fontSize = 18.sp,
-                                modifier = Modifier
-                                    .clickable { onEditApp(app) }
-                                    .padding(horizontal = 10.dp, vertical = 2.dp),
+                                modifier = Modifier.weight(1f),
                             )
+                            if (frequentedSymbol != null) {
+                                Text(
+                                    text = frequentedSymbol,
+                                    color = accent.copy(alpha = 0.45f),
+                                    fontSize = 15.sp,
+                                    modifier = Modifier.padding(end = 10.dp),
+                                )
+                            }
                         }
                     }
                 }
 
-                // A-Z Fast Jump Scrubber (shown when not filtering tightly)
-                if (alphabetIndex.size >= 4) {
+                // Quiet right-edge A-Z jump scrubber
+                if (alphabetIndex.size >= 5) {
                     Column(
                         modifier = Modifier
-                            .width(24.dp)
+                            .width(22.dp)
                             .fillMaxHeight()
                             .padding(vertical = 4.dp),
                         verticalArrangement = Arrangement.SpaceEvenly,
@@ -304,17 +245,17 @@ fun AppDrawerOverlay(
                         alphabetIndex.forEach { (letter, targetIdx) ->
                             Text(
                                 text = letter.toString(),
-                                color = accent.copy(alpha = 0.65f),
+                                color = fgColor.copy(alpha = 0.34f),
                                 fontFamily = FontFamily.Monospace,
                                 fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.Medium,
                                 modifier = Modifier
                                     .clickable {
                                         coroutineScope.launch {
                                             listState.animateScrollToItem(targetIdx)
                                         }
                                     }
-                                    .padding(horizontal = 4.dp, vertical = 1.dp),
+                                    .padding(horizontal = 3.dp, vertical = 1.dp),
                             )
                         }
                     }
@@ -322,17 +263,4 @@ fun AppDrawerOverlay(
             }
         }
     }
-}
-
-@Composable
-private fun BadgePill(text: String, color: Color, surfaceInk: Color) {
-    Text(
-        text = text,
-        color = color,
-        fontFamily = FontFamily.Monospace,
-        fontSize = 10.sp,
-        modifier = Modifier
-            .background(surfaceInk.copy(alpha = 0.1f), RoundedCornerShape(4.dp))
-            .padding(horizontal = 5.dp, vertical = 2.dp),
-    )
 }

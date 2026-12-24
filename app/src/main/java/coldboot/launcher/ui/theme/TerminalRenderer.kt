@@ -3,7 +3,6 @@ package coldboot.launcher.ui.theme
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -31,7 +30,7 @@ import coldboot.launcher.model.HomeState
 import coldboot.launcher.model.ThemeId
 
 /**
- * 3rd built-in theme: retro Unix/CLI terminal aesthetic driven by the exact same HomeState.
+ * Clean retro Unix/CLI theme centered on ~/frequented (trace-to-open) and ~/groups.
  */
 object TerminalRenderer : ThemeRenderer {
     override val id: ThemeId = ThemeId.TERMINAL
@@ -52,36 +51,29 @@ object TerminalRenderer : ThemeRenderer {
                 .fillMaxSize()
                 .background(Color.Black)
                 .verticalScroll(scrollState)
-                .padding(horizontal = 20.dp, vertical = 18.dp),
+                .padding(horizontal = 24.dp, vertical = 22.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            // Shell Header Banner
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(
-                    text = "coldboot@android:~$ status",
+                    text = "${state.formattedTime}  ·  ${state.formattedDate}",
                     color = palette.primary,
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Bold,
-                    fontSize = (13f * scale).sp,
-                )
-                Text(
-                    text = "TIME=${state.formattedTime}  DATE=\"${state.formattedDate}\"",
-                    color = Color.White.copy(alpha = 0.88f),
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = (12f * scale).sp,
+                    fontSize = (14f * scale).sp,
                     modifier = Modifier.clickable { actions.onOpenClock() },
                 )
                 Text(
-                    text = "BATT=${state.batteryPercent}%${if (state.isCharging) " [CHG]" else ""}  APPS=${state.allApps.count { !it.isHidden }}  SAVED=${state.focusStats.distractionsSavedToday}",
-                    color = palette.secondary.copy(alpha = 0.9f),
+                    text = "BATT ${state.batteryPercent}%",
+                    color = Color.White.copy(alpha = 0.55f),
                     fontFamily = FontFamily.Monospace,
-                    fontSize = (12f * scale).sp,
+                    fontSize = (11f * scale).sp,
                     modifier = Modifier.clickable { actions.onOpenBatterySettings() },
                 )
                 if (state.behavior.dailyIntention.isNotBlank()) {
                     Text(
                         text = "# ${state.behavior.dailyIntention}",
-                        color = Color.White.copy(alpha = 0.6f),
+                        color = Color.White.copy(alpha = 0.48f),
                         fontFamily = FontFamily.Monospace,
                         fontSize = (12f * scale).sp,
                     )
@@ -92,32 +84,69 @@ object TerminalRenderer : ThemeRenderer {
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(1.dp)
-                    .background(palette.primary.copy(alpha = 0.3f)),
+                    .background(palette.primary.copy(alpha = 0.22f)),
             )
 
-            // Groups as expandable directories
+            val frequented = state.frequentedApps
             val activeGroups = state.groups.filter { it.apps.isNotEmpty() }
-            if (activeGroups.isNotEmpty()) {
+
+            if (frequented.isNotEmpty()) {
                 Text(
-                    text = "coldboot@android:~$ ls -d ~/groups/*",
-                    color = palette.primary.copy(alpha = 0.85f),
+                    text = "$ ls ~/frequented",
+                    color = palette.primary.copy(alpha = 0.78f),
                     fontFamily = FontFamily.Monospace,
                     fontSize = (12f * scale).sp,
                 )
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    frequented.forEach { app ->
+                        val symbol = if (state.scriptPad.enabled) state.resolvedGlyphFor(app).char else null
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .combinedClickable(
+                                    onClick = { actions.onLaunchFrequentedApp(app) },
+                                    onLongClick = {
+                                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        actions.onEditApp(app)
+                                    },
+                                )
+                                .padding(vertical = 6.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = "./${app.displayLabel.lowercase().replace(' ', '-')}",
+                                color = Color.White.copy(alpha = 0.92f),
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = (15f * scale).sp,
+                            )
+                            if (symbol != null) {
+                                Text(
+                                    text = "[$symbol]",
+                                    color = palette.secondary.copy(alpha = 0.75f),
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = (13f * scale).sp,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (activeGroups.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(6.dp))
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     activeGroups.forEach { group ->
                         val expanded = group.id in state.expandedGroupIds
                         Column {
                             Text(
-                                text = "${if (expanded) "[-]" else "[+]"} ${group.name.lowercase().replace(' ', '_')}/ (${group.apps.size})",
-                                color = palette.secondary,
+                                text = "${if (expanded) "[-]" else "[+]"} ${group.name.lowercase().replace(' ', '_')}/",
+                                color = palette.secondary.copy(alpha = 0.85f),
                                 fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = (15f * scale).sp,
+                                fontSize = (14f * scale).sp,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clickable { actions.onToggleGroup(group.id) }
-                                    .padding(vertical = 4.dp),
+                                    .padding(vertical = 5.dp),
                             )
                             AnimatedVisibility(visible = expanded) {
                                 Column(
@@ -125,10 +154,9 @@ object TerminalRenderer : ThemeRenderer {
                                     verticalArrangement = Arrangement.spacedBy(2.dp),
                                 ) {
                                     group.apps.forEach { app ->
-                                        val suffix = if (app.isMindful) " --mindful" else ""
                                         Text(
-                                            text = "├─ ${app.displayLabel}$suffix",
-                                            color = Color.White.copy(alpha = 0.85f),
+                                            text = "├─ ${app.displayLabel}",
+                                            color = Color.White.copy(alpha = 0.76f),
                                             fontFamily = FontFamily.Monospace,
                                             fontSize = (14f * scale).sp,
                                             modifier = Modifier
@@ -150,9 +178,9 @@ object TerminalRenderer : ThemeRenderer {
                 }
             }
 
-            if (activeGroups.isEmpty()) {
+            if (frequented.isEmpty() && activeGroups.isEmpty()) {
                 Text(
-                    text = "$ auto-sort --groups",
+                    text = "$ auto-organize --apps",
                     color = palette.secondary,
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.SemiBold,
@@ -160,81 +188,7 @@ object TerminalRenderer : ThemeRenderer {
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable { actions.onAutoOrganize() }
-                        .padding(vertical = 4.dp),
-                )
-            }
-
-            // Pinned executables
-            Text(
-                text = "coldboot@android:~$ ls ~/bin",
-                color = palette.primary.copy(alpha = 0.85f),
-                fontFamily = FontFamily.Monospace,
-                fontSize = (12f * scale).sp,
-            )
-
-            if (state.pinnedApps.isEmpty()) {
-                Text(
-                    text = "(empty — run ./apps to pin favorites)",
-                    color = Color.White.copy(alpha = 0.45f),
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = (13f * scale).sp,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { actions.onOpenDrawer() }
-                        .padding(vertical = 4.dp),
-                )
-            } else {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    state.pinnedApps.forEach { app ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .combinedClickable(
-                                    onClick = { actions.onLaunchApp(app) },
-                                    onLongClick = {
-                                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        actions.onEditApp(app)
-                                    },
-                                )
-                                .padding(vertical = 5.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Text(
-                                text = "./${app.displayLabel.lowercase().replace(' ', '-')}",
-                                color = Color.White.copy(alpha = 0.92f),
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = (15f * scale).sp,
-                            )
-                            if (app.isMindful) {
-                                Text(
-                                    text = "[DELAY]",
-                                    color = palette.primary,
-                                    fontFamily = FontFamily.Monospace,
-                                    fontSize = (11f * scale).sp,
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            // Quick interactive prompt bar
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .border(1.dp, palette.primary.copy(alpha = 0.6f))
-                    .background(palette.primaryDim)
-                    .clickable { actions.onOpenDrawer() }
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-            ) {
-                Text(
-                    text = "$ search --all-apps _",
-                    color = palette.primary,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = (13f * scale).sp,
+                        .padding(vertical = 8.dp),
                 )
             }
         }

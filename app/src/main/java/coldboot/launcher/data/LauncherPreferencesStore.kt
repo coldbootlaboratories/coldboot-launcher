@@ -310,6 +310,15 @@ class LauncherPreferencesStore(
         }
     }
 
+    suspend fun seedPinnedIfEmpty(keys: Set<String>) {
+        if (keys.isEmpty()) return
+        context.coldbootDataStore.edit { prefs ->
+            if (prefs[Keys.PINNED_KEYS].orEmpty().isEmpty()) {
+                prefs[Keys.PINNED_KEYS] = keys
+            }
+        }
+    }
+
     suspend fun toggleHidden(componentKey: String) {
         context.coldbootDataStore.edit { prefs ->
             val current = prefs[Keys.HIDDEN_KEYS].orEmpty().toMutableSet()

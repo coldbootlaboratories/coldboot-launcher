@@ -108,4 +108,28 @@ class ScriptRecognizerTest {
         assertEquals(original.scriptPad, restored.scriptPad)
         assertEquals(original.kanaBindings, restored.kanaBindings)
     }
+
+    @Test
+    fun resolveGlyphForApp_usesExplicitOrPhoneticDefault() {
+        val snap = AppEntry("com.snapchat.android/.Main", "com.snapchat.android", ".Main", "Snapchat")
+        val cam = AppEntry("com.android.camera2/.Main", "com.android.camera2", ".Main", "Camera")
+
+        val explicit = mapOf(snap.componentKey to "あ")
+        assertEquals("あ", HiraganaCatalog.resolveGlyphForApp(snap, explicit).char)
+        assertEquals("か", HiraganaCatalog.resolveGlyphForApp(cam, explicit).char)
+    }
+
+    @Test
+    fun suggestFrequentedKeys_picksEverydayAppsUpToLimit() {
+        val apps = listOf(
+            AppEntry("com.whatsapp/.Main", "com.whatsapp", ".Main", "WhatsApp"),
+            AppEntry("com.snapchat.android/.Main", "com.snapchat.android", ".Main", "Snapchat"),
+            AppEntry("com.spotify.music/.Main", "com.spotify.music", ".Main", "Spotify"),
+            AppEntry("com.example.hidden/.Main", "com.example.hidden", ".Main", "Hidden", isHidden = true),
+        )
+        val picked = coldboot.launcher.data.AppCategorizer.suggestFrequentedKeys(apps, limit = 2)
+        assertEquals(2, picked.size)
+        assertTrue(picked.contains("com.whatsapp/.Main"))
+        assertTrue(picked.contains("com.snapchat.android/.Main"))
+    }
 }
